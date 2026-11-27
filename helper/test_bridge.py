@@ -762,11 +762,20 @@ class Contract(unittest.TestCase):
         with tempfile.TemporaryDirectory() as home:
             argv = [sys.executable, str(BRIDGE), 'check', '--codex-home', home, '--codex-bin', str(FAKE)]
             r = subprocess.run(argv, text=True, capture_output=True)
-            self.assertTrue(json.loads(r.stdout)['loggedIn'])
+            expected_types = {
+                'loggedIn': bool, 'versionStatus': str, 'warnings': list,
+                'codexVersion': str, 'pythonVersion': str,
+            }
+            self.assertEqual(r.returncode, 0, r.stderr)
+            result = json.loads(r.stdout)
+            self.assertEqual({key: type(value) for key, value in result.items()}, expected_types)
+            self.assertTrue(result['loggedIn'])
             Path(home, 'fake_config.json').write_text(json.dumps({'mode': 'logged_out'}))
             r = subprocess.run(argv, text=True, capture_output=True)
             self.assertEqual(r.returncode, 68)
-            self.assertFalse(json.loads(r.stdout)['loggedIn'])
+            result = json.loads(r.stdout)
+            self.assertEqual(result.keys(), expected_types.keys())
+            self.assertIs(result['loggedIn'], False)
             r = subprocess.run(argv[:4] + ['relative'] + argv[5:], text=True, capture_output=True)
             self.assertEqual(r.returncode, 69)
 

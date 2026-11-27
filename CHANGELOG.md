@@ -30,7 +30,7 @@ Checked on 2026-11-27 on commit `763f243` with Codex CLI 0.172.0, by calling the
 ## 0.2.9 - 2026-11-24
 
 ### Changed
-- Codex errors with `codexErrorInfo` `contextWindowExceeded`, `bioPolicy`, `tooManyDenials` and `inferenceHookDenied` are now reported as invalid requests (HTTP 400, `invalid_request_error`) and are no longer retried; before, they were mapped to a server error (HTTP 500) and retried up to three times. `unauthorized` is unchanged.
+- Codex errors with `codexErrorInfo` `contextWindowExceeded`, `bioPolicy`, `tooManyDenials` and `inferenceHookDenied` are no longer retried. The helper reports HTTP 400 (`invalid_request_error`), while Claude Code sessions show the generic failure: `app-server request failed; check Codex and try again`. `unauthorized` is unchanged.
 - Documentation: the newest Codex CLI version checked in Limitations is now 0.171.0 (English and Traditional Chinese, matching the 0.2.8 check); the system tools list in Configuration now names `sleep` (retry waits), `wc` (API image generation) and `git` (review gate).
 - Internal: removed a stale tested-version comment from `helper/bridge.py` and added unit test assertions for the four error mappings.
 

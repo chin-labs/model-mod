@@ -40,7 +40,7 @@ Marketplace 安裝已用本機 clone 與使用標準 HTTP 協定的 Git 伺服�
 - Codex 保留 `mcp__` 開頭的名稱並限制工具名稱。bridge 以 `bridge_` 加雜湊作為受影響名稱的別名，回傳時還原原名。
 - `max_tokens` 會接受但忽略；`tool_choice`、`temperature`、`top_p`、`stop_sequences`、`cache_control` 與 thinking 預算會被忽略。helper 寫出的 `model-mod-note:` 診斷行是內部標記，會被丟棄，不會顯示給使用者。不要依賴這些控制項生效。
 - Codex 原生搜尋僅在 `codexWebSearch` 開啟且工作階段工具清單包含 WebSearch 時啟用。原生搜尋與 openPage 在 OpenAI 端執行，不受 Claude 權限的網域規則（allowed／blocked domains）限制；model-mod 不做 `allowed_domains` 的安全宣稱。查詢文字會送往 OpenAI。原生搜尋不經 Claude 逐次詢問權限，顯示的搜尋文字也會進入助手歷史。搜尋活動每次顯示為一行助手文字，不是可展開的工具結果或內建「已搜尋」區塊；該行助手文字僅在一台 Mac 的真實客戶端看過一次，且不顯示不透明的搜尋結果。Codex 不提供 mod 的 `web_search`，但保留 `generate_image` 與 `web_fetch`。Codex 使用內建圖片模型，提示詞與生成圖片內容送往 OpenAI；尺寸與品質僅作為提示詞中的請求，不保證生效；是否計入額度尚未驗證。超過 20 MiB 的圖片會被拒絕。即使 sandbox 唯讀，app-server 仍會自行把圖片寫入 `CODEX_HOME/generated_images`；取得位元組後，model-mod 嘗試不跟隨符號連結刪除該字面路徑，失敗僅記內部 note，不使呼叫失敗。輸出以 0600 權限排他建立。Codex context 預設為帳號模型目錄視窗乘以有效比例，讀不到時退回 128,000 token；明設 `contextWindow` 可覆寫。helper 將 Codex 自動壓縮門檻設在客戶端視窗之上並於內部記錄壓縮事件；這不保證完全停用 Codex 壓縮，也不會停用 model-mod 自己的壓縮。
-- helper 啟動 `codex app-server` 時設定 `project_doc_max_bytes=0`，讓 Codex 不自行讀取工作目錄中的專案文件（例如 `AGENTS.md`）。此設定的效果尚未以真實 Codex 回合驗證。客戶端納入的專案指示（例如 `CLAUDE.md` 的內容）仍會隨對話送出。
+- helper 啟動 `codex app-server` 時設定 `project_doc_max_bytes=0`，讓 Codex 不自行讀取工作目錄中的專案文件（例如 `AGENTS.md`）。此設定的效果尚未以真實 Codex 回合驗證。客戶端納入的專案指示（例如 `CLAUDE.md` 的內容）仍會隨對話送出。透過 Codex 登入產生圖片時，使用與對話相同的設定：`project_doc_max_bytes=0`、`include_environment_context=false` 和 `include_permissions_instructions=false`。
 - 每次呼叫會啟動一個本機 helper 程序與 `codex app-server`，會增加延遲；啟動延遲尚未量測。Windows **尚未驗證**；見 [Windows 驗證清單](WINDOWS.zh-TW.md)。Codex 圖片生成僅支援 POSIX。
 - Codex 的額度與速率限制取決於你自己的訂閱；達到限制時 model-mod 不會輪替帳號。
 - 帳號名稱含 `claude` 或 `anthropic` 時，該帳號的模型 ID 會被過濾。若有效的 API 金鑰搭配遭拒的 `baseUrl`，整個 mod（含 Codex）都會停用。
@@ -76,7 +76,7 @@ SDK 與 `-p` 的呼叫端必須檢查結果文字是否以 `model-mod:` 開頭�
 - Windows 整體尚未驗證；請使用 [Windows 驗證清單](WINDOWS.zh-TW.md)。
 - setup pane 與 status 版面只在一台 Mac 的終端機客戶端（Claude Code 2.1.316）檢查過。Remote Control、桌面 app 與 VS Code 尚未驗證，pane 內以方向鍵選取也未用自動化終端機操作過（驗證的是 Tab、Enter 與 Esc）。Esc 無法中止已在進行的步驟（模型清單請求、帳號登出）：該步驟會跑完，之後 setup 不再提問，也不寫入任何設定。
 - hook 時間預算、重載行為及 `$.store` 權限尚未驗證。
-- 真實的圖片生成與原生搜尋在單一帳號上各檢查過一次。
+- 真實圖片生成已在多個版本中驗證，最近一次是 0.2.10，使用 Codex CLI 0.172.0；原生搜尋仍僅在單一帳號上驗證過一次。
 - 真實 review 是否嚴格遵守 `/model-mod:review --gate` 所依賴的 `outputSchema` 尚未驗證；真實 Codex 的 pass、block、unknown 結果各觀察到一次。
 - commentary 事件順序尚未驗證。
 - 與官方 `openai/codex-plugin-cc` 的並存只做了對上游 commit `db52e28f4d9d` 的靜態比對，兩者未實際同時執行。請使用完整指令名稱（`/codex:review`、`/model-mod:review`）。兩者預設的 Codex home 各自獨立，但若刻意把兩者指向同一個 `CODEX_HOME`，帳號設定與信任紀錄可能互相影響。

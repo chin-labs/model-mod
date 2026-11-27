@@ -782,6 +782,7 @@ def main():
             try: r = subprocess.run([args.codex_bin, 'login', 'status'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True, timeout=15, env=env(args.codex_home))
             except (OSError, subprocess.TimeoutExpired): raise BridgeError('Codex login: unable to check login status', code='codex_unavailable')
             if r.returncode: raise BridgeError('Codex login: not logged in', 401, 'authentication_error', code='codex_not_logged_in')
+            # External readers depend on these keys; removing one is a breaking change (CHANGELOG).
             print(json.dumps({'codexVersion': version, 'versionStatus': version_status, 'loggedIn': True, 'pythonVersion': sys.version.split()[0], 'warnings': home_warnings + (['untested codex version'] if version_status == 'untested' else [])}))
         else:
             with tempfile.TemporaryDirectory(prefix='model-mod-bridge-') as cwd:
@@ -850,6 +851,7 @@ def main():
         error = {'type': 'error', 'error': {'type': 'api_error' if started else e.kind, 'message': str(e), 'code': e.code}}
         if started: emit('error', error)
         elif args.command == 'check':
+            # External readers depend on these keys; removing one is a breaking change (CHANGELOG).
             print(json.dumps({'codexVersion': getattr(e, 'version', locals().get('version')), 'versionStatus': 'too_old' if e.code == 'codex_too_old' else locals().get('version_status'), 'loggedIn': False, 'pythonVersion': sys.version.split()[0], 'warnings': locals().get('home_warnings', [])}), flush=True)
         else: print(json.dumps(error, ensure_ascii=False), flush=True)
         if e.retry_after is not None: print('model-mod-retry-after:' + str(e.retry_after), file=sys.stderr)
