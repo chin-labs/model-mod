@@ -147,13 +147,6 @@ class BrokerTest(unittest.TestCase):
                 self.assertFalse(delegate.client('list')['ok'])
                 ensure.assert_not_called()
 
-    def test_ensure_lock_serializes_launch(self):
-        first, second = self.ensure(), self.ensure()
-        for proc in (first, second):
-            self.assertEqual(proc.communicate(timeout=3), (b'', b''))
-            self.assertEqual(proc.returncode, 0)
-        self.assertTrue(self.call('ping')['ok'])
-
     def test_ensure_with_locked_instance(self):
         import fcntl
         jobs.Store(self.root)

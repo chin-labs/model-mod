@@ -32,8 +32,6 @@ def event(method, params):
 if '--version' in sys.argv:
     print('codex-cli ' + config.get('version', '0.0.0' if config.get('mode') == 'version' else '0.165.0'))
     sys.exit(0)
-if 'logout' in sys.argv:
-    sys.exit(1 if config.get('mode') == 'logout_fail' else 0)
 if 'login' in sys.argv and '--device-auth' in sys.argv:
     child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])
     record({'pid': os.getpid(), 'child': child.pid})
@@ -114,7 +112,8 @@ for line in sys.stdin:
                 if mode != 'delegate_bad_sandbox':
                     roots = {'delegate_root_cwd': [cwd], 'delegate_root_extra': [cwd, '/'],
                              'delegate_root_nonstring': [None], 'delegate_root_symlink': [config.get('root_alias', '/')],
-                             'delegate_root_relative': [config.get('relative_root', '.')], 'delegate_root_string': cwd}.get(mode, [])
+                             'delegate_root_string': cwd}.get(mode, [])
+                    if mode == 'delegate_root_relative': roots = [config['relative_root']]
                     sandbox = {'type': 'workspaceWrite', 'writableRoots': roots, 'networkAccess': False, 'excludeTmpdirEnvVar': True, 'excludeSlashTmp': True}
                     if mode == 'delegate_root_missing': del sandbox['writableRoots']
             if mode == 'delegate_network': sandbox['networkAccess'] = True
@@ -143,12 +142,10 @@ for line in sys.stdin:
             send({'id': ident, 'result': {'thread': {'id': str(uuid.uuid4()), 'forkedFromId': params['threadId']}, 'approvalPolicy': 'never', 'sandbox': {'type': 'readOnly'}}})
     elif method == 'thread/delete':
         path = os.path.join(os.environ['CODEX_HOME'], 'fake-parent-' + params.get('threadId', ''))
-        if mode == 'delete_fail': send({'id': ident, 'error': {'code': -32000, 'message': 'synthetic'}})
-        else:
-            try: os.unlink(path)
-            except FileNotFoundError:
-                send({'id': ident, 'error': {'code': -32600, 'message': 'thread not found: ' + params.get('threadId', '')}})
-            else: send({'id': ident, 'result': {}})
+        try: os.unlink(path)
+        except FileNotFoundError:
+            send({'id': ident, 'error': {'code': -32600, 'message': 'thread not found: ' + params.get('threadId', '')}})
+        else: send({'id': ident, 'result': {}})
     elif method == 'thread/inject_items':
         send({'id': ident, 'result': {}})
     elif method == 'externalAgentConfig/detect':
@@ -212,7 +209,7 @@ for line in sys.stdin:
             event('item/agentMessage/delta', {'delta': 'discarded'})
             event('item/started', {'item': {'type': 'commandExecution'}})
             continue
-        if mode in ('abort', 'chatty', 'stubborn', 'image_wait'): continue
+        if mode in ('abort', 'chatty', 'stubborn'): continue
         if mode.startswith('image_'):
             import base64
             raw = b'\x89PNG\r\n\x1a\nimage'

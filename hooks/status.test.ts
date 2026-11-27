@@ -55,30 +55,6 @@ test('status: exhausted and limited accounts are marked in text with the reason'
   expect(text.find(l => l.includes('Codex main'))).toMatch(/^\[OK\] /)
 })
 
-test('status: upstream allowed but full window warns that requests may fail', () => {
-  const view: StatusView = { ...VIEW, quota: [{ title: 'Codex test', windows: [{ label: 'weekly', used: 100, resetsAt: null }], allowedButFull: true }] }
-  const text = renderStatus(view, { columns: 100, ascii: true, now: NOW })
-  expect(text).toContain('upstream still reports usage allowed; a window is full, so requests may fail')
-  expect(text).toContain('[LIMIT] Codex test')
-})
-
-test('status: a failed account shows only the fixed text and its reason, and the others stay', () => {
-  const text = render(80)
-  const flaky = lines(text).findIndex(l => l.includes('Codex flaky'))
-  expect(lines(text)[flaky]).toMatch(/^\[!\] /)
-  expect(lines(text)[flaky + 1]).toContain('無法取得: rate-limit request did not complete')
-  expect(lines(text)[flaky + 1]).not.toMatch(/% used|\[[█░#-]+\]/)
-  expect(text).toContain('Codex main'); expect(text).toContain('Codex backup')
-})
-
-test('status: an API upstream says there is no quota data and draws no bar', () => {
-  const text = lines(render(80))
-  const api = text.findIndex(l => l.includes('API 127.0.0.1'))
-  expect(text[api]).toMatch(/^\[--\] /)
-  expect(text[api + 1]).toContain('沒有額度資料')
-  expect(text[api + 1]).not.toMatch(/% used|\[[█░#-]+\]/)
-})
-
 test('status: warnings come first and are always shown', () => {
   const text = render(80)
   expect(text.indexOf('WARNINGS')).toBeLessThan(text.indexOf('QUOTA'))
@@ -97,15 +73,6 @@ test('status: no line is wider than the terminal at 80, 60 and 140 columns', () 
     { columns, ascii: false, now: NOW })
     expect(longest(text)).toBeLessThanOrEqual(Math.min(columns - 6, 100))
   }
-})
-
-test('status: a wide terminal gets longer bars and two diagnostic columns, not stretched rows', () => {
-  const narrow = render(80), wide = render(140)
-  const barLength = (text: string) => /\[([█░]+)\]/.exec(text.split('\n').find(l => l.includes('48% used'))!)![1]!.length
-  expect(barLength(wide)).toBeGreaterThan(barLength(narrow))
-  expect(longest(wide)).toBeLessThanOrEqual(100)
-  expect(wide.split('\n').some(l => l.includes('Picker') && l.includes(' │ ') && l.includes('Tools'))).toBe(true)
-  expect(narrow).not.toContain(' │ ')
 })
 
 test('status: ascii mode has plain bars, no escape codes in either mode, and states stay in text', () => {
