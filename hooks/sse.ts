@@ -47,12 +47,13 @@ export class MessagesStream {
       const data = lines.filter(line => line.startsWith('data:')).map(line => line.slice(5).trimStart()).join('\n')
       const value = this.parseJson(data)
       if (this.error) break
-      if (value === null || typeof value !== 'object' || Array.isArray(value)) continue
+      const isObject = value !== null && typeof value === 'object' && !Array.isArray(value)
       if (event === 'error') {
-        this.error = { type: value.error?.type }
+        this.error = { type: isObject ? value.error?.type : undefined }
         this.buffer = ''
         break
       }
+      if (!isObject) continue
       if (event === 'message_start') this.addUsage(value.message?.usage)
       if (event === 'message_delta') {
         this.addUsage(value.usage)

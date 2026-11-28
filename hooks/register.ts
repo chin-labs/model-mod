@@ -2518,7 +2518,9 @@ export const register: Register = (on, options) => {
             try { await child.return({ code: null, signal: 'SIGTERM' }) } catch { /* the stream already closed the child */ }
           }
           finished = true
-          if (parser.error || !parser.complete || (codex && exit.code !== 0)) {
+          if (next.signal.aborted) return yield* failure(e, 'cancelled', parser.nextIndex)
+          const failedExit = codex ? exit.code !== 0 : httpStatus >= 400 || exit.code === 22
+          if (parser.error || !parser.complete || failedExit) {
             const decision = classifyStepFailure({ codex: codex ? { account: codex.account } : undefined,
               error: parser.error, exitCode: exit.code, httpStatus, rawError, retryAfter, streamed, sendThinking, attempt, retryDelays: RETRY_DELAYS })
             if (decision.kind === 'not-logged-in') return yield* failure(e, `Codex login (${codex!.account}): not logged in; run ${loginCommand(c, codex!)} in your terminal`, parser.nextIndex)

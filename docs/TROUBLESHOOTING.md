@@ -22,8 +22,8 @@ After `/model-mod:setup`:
 | `setup is already open; finish or close it first.` | A setup pane from an earlier `/model-mod:setup` is still open | Finish it, or press Esc in the pane. |
 | Model-list error during setup | Network, authentication or server problem | Fix the upstream or key and run setup again. Alternatively, set `models` by hand in the plugin’s `options` object under `pluginConfigs` in the Claude Code settings file and use them without setup; restart Claude Code. Setting `models` by hand does not fix a wrong key or URL. |
 | Doctor reports refused, DNS, timeout or TLS | The API URL or network is unreachable | Check the address, network and TLS certificate. |
-| Doctor reports 401 or 403 | The API key was rejected | Check the key in plugin settings. |
-| Doctor reports `The apiKey option holds characters that cannot be used.` | With a base URL and no valid Codex upstream, a nonempty key is not a string, exceeds 512 characters, or contains characters outside the permitted printable ASCII range (including spaces, double quotes and backslashes) | Re-enter the key in plugin settings. |
+| Doctor reports 401 or 403 | The API key was rejected | Check the key in `/plugin → model-mod configure`. |
+| Doctor reports `The apiKey option holds characters that cannot be used.` | With a base URL and no valid Codex upstream, a nonempty key is not a string, exceeds 512 characters, or contains characters outside the permitted printable ASCII range (including spaces, double quotes and backslashes) | Re-enter the key in `/plugin → model-mod configure`. |
 | Doctor reports `A quota window reported no usage figure.` | A quota window has no usage figure | Check `/model-mod:status` and try again later. |
 | Doctor reports `image tool: not listed` | The image tool is not listed | Start a new session, or run `/model-mod:doctor` again after the next prompt. |
 | Doctor shows `[--]` for an unsupported models list | With explicit `models`, a 404, 405, 501 or non-JSON response is informational and does not count as a problem | The configured models are used. |

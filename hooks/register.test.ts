@@ -476,6 +476,12 @@ test('HTTP failures stop after three retries and respect bounded Retry-After sec
   expect(complete.result.answer).toBe('local answer')
   expect(complete.chunks.map(chunk => chunk.kind)).toEqual(['text', 'stop'])
   expect(w.spawned.length).toBe(1)
+  reply.stderr = '\nmodel-mod-http:500\n'
+  reply.code = 22
+  w.spawned.length = 0
+  const httpError = await drain($.turn.step(STEP(LOCAL)))
+  expect(httpError.result.answer).toContain('model-mod: HTTP error.')
+  expect(w.spawned.length).toBe(1)
   // curl prints its write-out only when the transfer ends, so an SSE error event can come first. The status and Retry-After
   // behind it still count (the rest of the body is dropped); a curl that never prints them costs one bounded wait per attempt.
   const sseError = 'event: error\ndata: {"type":"error","error":{"type":"rate_limit_error","message":"untrusted message"}}\n\n'
