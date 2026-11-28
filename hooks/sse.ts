@@ -47,6 +47,7 @@ export class MessagesStream {
       const data = lines.filter(line => line.startsWith('data:')).map(line => line.slice(5).trimStart()).join('\n')
       const value = this.parseJson(data)
       if (this.error) break
+      if (value === null || typeof value !== 'object' || Array.isArray(value)) continue
       if (event === 'error') {
         this.error = { type: value.error?.type }
         this.buffer = ''

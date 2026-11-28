@@ -49,7 +49,7 @@ async function modelList($: EngineInterface, baseUrl: string, key: string): Prom
     if (!Array.isArray(data) || !data.every(row => row && typeof row === 'object' && typeof row.id === 'string')) {
       return { error: 'body is not a model list', unsupported: true, diagnosis: { category: 'not-json' } }
     }
-    const ids = [...new Set(data.map(row => row.id as string).filter(id => (MODEL_ID.test(id) || OFFICIAL_ALIAS.test(id)) && !/claude|anthropic/i.test(id)))]
+    const ids = [...new Set(data.map(row => row.id as string).filter(id => id !== key && (MODEL_ID.test(id) || OFFICIAL_ALIAS.test(id)) && !/claude|anthropic/i.test(id)))]
     return { ids, chat: ids.filter(id => !NOT_CHAT.test(id)) }
   } catch (error) { return { error: 'unreachable', diagnosis: { category: networkCategory(error) } } }
 }
@@ -156,7 +156,7 @@ async function chooseModels($: EngineInterface, ids: string[], notes: string[], 
 const storedKeyCancelled = 'model-mod: set an API key in /plugin → model-mod configure, then run /model-mod:setup again; nothing changed.'
 async function confirmStoredKey($: EngineInterface, baseUrl: string): Promise<boolean> {
   try {
-    return await pick($, `Send the API key stored by the client to ${new URL(baseUrl).hostname}?`, ['Use stored key', 'Cancel, set a new key in /plugin first'], { header: 'API key', initial: 'Cancel, set a new key in /plugin first' }) === 'Use stored key'
+    return await pick($, `Send the API key stored by the client to ${new URL(baseUrl).origin}?`, ['Use stored key', 'Cancel, set a new key in /plugin first'], { header: 'API key', initial: 'Cancel, set a new key in /plugin first' }) === 'Use stored key'
   } catch { return false }
 }
 
@@ -165,7 +165,7 @@ async function confirmStoredKey($: EngineInterface, baseUrl: string): Promise<bo
 const settingStep = (row: { key: string; value?: unknown }, value: string, texts: { denied: string; failed: string; rollbackFailed: string }) =>
   ({ key: row.key, value, previous: typeof row.value === 'string' ? row.value : '', ...texts })
 
-async function configurePicker($: EngineInterface, c: { baseUrl: string; key?: string; models: string[]; explicitModels?: boolean; codex?: Map<string, CodexAccount> }, interactive: boolean, status: string, confirmedHost?: string): Promise<string> {
+async function configurePicker($: EngineInterface, c: { baseUrl: string; key?: string; models: string[]; explicitModels?: boolean; codex?: Map<string, CodexAccount> }, interactive: boolean, status: string, confirmedOrigin?: string): Promise<string> {
   if (!c.key) return 'model-mod: apiKey is not configured. Open /plugin → model-mod configure, set the upstream API key there, then run /model-mod:setup.'
   if (!interactive) return 'model-mod setup is interactive. ' + status
   try {
@@ -177,7 +177,7 @@ async function configurePicker($: EngineInterface, c: { baseUrl: string; key?: s
       if (input !== 'Keep current endpoint') baseUrl = input
     }
     try { baseUrl = endpoint(baseUrl) } catch { return 'model-mod: refused upstream URL; nothing changed.' }
-    if (confirmedHost && new URL(baseUrl).hostname !== confirmedHost && !await confirmStoredKey($, baseUrl)) return storedKeyCancelled
+    if (confirmedOrigin && new URL(baseUrl).origin !== confirmedOrigin && !await confirmStoredKey($, baseUrl)) return storedKeyCancelled
     const notes: string[] = []
     let capped = false
     const offered = (ids: string[]): string[] => {
@@ -442,10 +442,10 @@ function optionsCandidate(o: PluginOptions): Record<string, unknown> | undefined
   const validMaxTokens = Number.isInteger(maxTokens) && maxTokens! > 0 ? maxTokens : undefined
   const window = quoted('contextWindow')
   const validWindow = Number.isInteger(window) && window! >= 32_000 && window! <= 4_000_000 ? window : undefined
-  const side = text('sideModel')
+  const side = text('sideModel'), image = text('imageModel')
   return { baseUrl: validKey ? baseUrl : DEFAULT_BASE_URL, key: validKey ? key : undefined, apiInvalid: hasKey && !validKey, accounts: codexValid ? accounts : [], codexModels: codexValid ? codexModels : [],
     accountsDir: dir || undefined, codexBin: bin, pythonBin: python, models: validKey ? text('models').split(/[\s,]+/).filter(Boolean) : [], maxTokens: validMaxTokens ?? 32_000,
-    effortMode: text('effortMode') === 'none' ? 'none' : 'suffix', imageModel: text('imageModel') !== 'none' ? text('imageModel') || undefined : undefined, imageAuto: text('imageModel') === '',
+    effortMode: text('effortMode') === 'none' ? 'none' : 'suffix', imageModel: image.toLowerCase() !== 'none' ? image || undefined : undefined, imageAuto: image === '',
     defaultWindow: validWindow ?? 272_000, contextWindowExplicit: validWindow !== undefined, sideModel: side === 'none' ? undefined : side || 'claude-haiku-5-5',
     keepThinking: !isOff(o.keepThinking), localTitle: !isOff(o.localTitle), localContext: !isOff(o.localContext),
     toolSearch: text('toolSearch') || 'auto', toolSearchPercent: number('toolSearchPercent', 10),
@@ -502,7 +502,7 @@ async function loadNow($: EngineInterface) {
       headerFile: fromOptions ? undefined : candidate.headerFile as string,
       effortMode: candidate.effortMode === 'suffix' ? 'suffix' : 'none',
       models: [],
-      imageModel: typeof candidate.imageModel === 'string' && candidate.imageModel !== 'none' && /^[A-Za-z0-9._-]{1,64}$/.test(candidate.imageModel) &&
+      imageModel: typeof candidate.imageModel === 'string' && candidate.imageModel.toLowerCase() !== 'none' && /^[A-Za-z0-9._-]{1,64}$/.test(candidate.imageModel) &&
         !/claude|anthropic/i.test(candidate.imageModel) ? candidate.imageModel : undefined,
       toolSearch: ['auto', 'on', 'off'].includes(candidate.toolSearch) ? candidate.toolSearch : 'auto',
       toolSearchPercent: Number.isInteger(candidate.toolSearchPercent) && candidate.toolSearchPercent >= 1 &&
@@ -652,8 +652,8 @@ async function tools($: EngineInterface, c: Config, model: string, history: read
   const have = new Set(offered.map(tool => tool.name))
   if ((c.codex?.has(model) || c.imageModel) && enabled.has(IMAGE_TOOL)) {
     offered.push({ name: IMAGE_TOOL, description: IMAGE_SPEC.description, input_schema: IMAGE_SPEC.inputSchema })
-    have.add(IMAGE_TOOL)
   }
+  have.add(IMAGE_TOOL)
   for (const [name, spec] of [[WEB_SEARCH_TOOL, WEB_SEARCH_SPEC], [WEB_FETCH_TOOL, WEB_FETCH_SPEC]] as const) {
     if (enabled.has(name) && !(name === WEB_SEARCH_TOOL && c.codex?.has(model))) offered.push({ name, description: spec.description, input_schema: spec.inputSchema })
     have.add(name)
@@ -1613,7 +1613,7 @@ async function manageUpstreams($: EngineInterface, c: Config): Promise<string> {
     for (const field of cleared) changes[field] = ''
     await ensureOpen($)
     const file = await $.env.get('MODEL_MOD_CONFIG')
-    return (await removeSettings($, changes, removed, `model-mod: API upstream removed and disabled. The key remains in the client's secure storage; model-mod cannot clear it. When readding it, setup confirms the host before sending the stored key.${cleared.length ? ' Cleared: ' + cleared.join(', ') + '.' : ''}${file ? ' A configuration file is also configured; edit it separately if needed.' : ''}`)).text
+    return (await removeSettings($, changes, removed, `model-mod: API upstream removed and disabled. The key remains in the client's secure storage; model-mod cannot clear it. When readding it, setup confirms the destination before sending the stored key.${cleared.length ? ' Cleared: ' + cleared.join(', ') + '.' : ''}${file ? ' A configuration file is also configured; edit it separately if needed.' : ''}`)).text
   }
   const item = chosen.item
   const action = await pick($, `Manage Codex account ${item.account}?`, ['Log out', 'Remove', 'Back'], { header: 'Upstreams', initial: 'Back' })
@@ -1769,12 +1769,12 @@ function addDoctorSettingsChecks(checks: Check[], c?: Config): void {
 async function doctorReport($: EngineInterface, c: Config | undefined, columns?: number): Promise<string> {
   const checks: Check[] = []
   if (!c) {
-    checks.push(optionsCandidate(pluginOptions) === null ? { mark: '!', what: 'Plugin configuration', cause: 'The apiKey option holds characters that cannot be used.', next: 'Re-enter the key in plugin settings.' } : { mark: '!', what: 'Plugin configuration', cause: 'The picker is inactive.', next: await configHint($) })
+    checks.push(optionsCandidate(pluginOptions) === null ? { mark: '!', what: 'Plugin configuration', cause: 'The apiKey option holds characters that cannot be used.', next: 'Re-enter the key in /plugin → model-mod configure.' } : { mark: '!', what: 'Plugin configuration', cause: 'The picker is inactive.', next: await configHint($) })
     addDoctorSettingsChecks(checks)
     return renderDoctor(checks, columns)
   }
   checks.push({ mark: 'OK', what: 'Plugin active and configuration loaded' })
-  if (c.apiInvalid) checks.push({ mark: '!', what: 'API configuration', cause: 'The API key is invalid.', next: 'Configure a valid key in plugin settings.' })
+  if (c.apiInvalid) checks.push({ mark: '!', what: 'API configuration', cause: 'The API key is invalid.', next: 'Configure a valid key in /plugin → model-mod configure.' })
   if (c.key) {
     const url = new URL(c.baseUrl)
     const host = loopbackHost(url.hostname) ? url.hostname : 'remote'
@@ -1846,7 +1846,7 @@ async function admin($: EngineInterface, e: { origin: { kind: string }; presenta
         if (candidate?.key) {
           const baseUrl = candidate.baseUrl as string
           if (!await confirmStoredKey($, baseUrl)) return { text: storedKeyCancelled }
-          return { text: await configurePicker($, { baseUrl, key: candidate.key as string, models: [], codex: c?.codex }, interactive, status, new URL(baseUrl).hostname) }
+          return { text: await configurePicker($, { baseUrl, key: candidate.key as string, models: [], codex: c?.codex }, interactive, status, new URL(baseUrl).origin) }
         }
         if (!storedUrl) return { text: 'model-mod: configure a valid API key in /plugin before setup.' }
       }
@@ -2518,7 +2518,7 @@ export const register: Register = (on, options) => {
             try { await child.return({ code: null, signal: 'SIGTERM' }) } catch { /* the stream already closed the child */ }
           }
           finished = true
-          if (parser.error || exit.code !== 0 || !parser.complete) {
+          if (parser.error || !parser.complete || (codex && exit.code !== 0)) {
             const decision = classifyStepFailure({ codex: codex ? { account: codex.account } : undefined,
               error: parser.error, exitCode: exit.code, httpStatus, rawError, retryAfter, streamed, sendThinking, attempt, retryDelays: RETRY_DELAYS })
             if (decision.kind === 'not-logged-in') return yield* failure(e, `Codex login (${codex!.account}): not logged in; run ${loginCommand(c, codex!)} in your terminal`, parser.nextIndex)

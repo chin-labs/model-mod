@@ -21,7 +21,7 @@ export function classifyModel(result: ModelResult, host: string, explicitModels 
   if (explicitModels && (result.category === 'not-json' || (result.category === 'http' && [404, 405, 501].includes(result.status ?? 0)))) return { mark: '--', what: 'models list not supported by this server; using the models you configured' }
   let cause: string, next: string
   if (result.category === 'http' && (result.status === 401 || result.status === 403)) {
-    cause = 'The API key was rejected.'; next = 'Check the API key in plugin settings.'
+    cause = 'The API key was rejected.'; next = 'Check the API key in /plugin → model-mod configure.'
   } else if (result.category === 'http' && result.status === 404) {
     cause = 'The base URL may include /v1 or a wrong path prefix.'; next = 'Set the base URL without /v1; see the setup documentation.'
   } else if (result.category === 'http' && result.status === 429) {

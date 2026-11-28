@@ -470,6 +470,12 @@ test('HTTP failures stop after three retries and respect bounded Retry-After sec
   expect(w.spawned.length).toBe(4)
   expect(waited()).toBe(2 + 6 + 15)
   expect(cut.result.answer).toContain('model-mod: curl failed.')
+  reply.stdout = SSE_OK
+  w.spawned.length = 0
+  const complete = await drain($.turn.step(STEP(LOCAL)))
+  expect(complete.result.answer).toBe('local answer')
+  expect(complete.chunks.map(chunk => chunk.kind)).toEqual(['text', 'stop'])
+  expect(w.spawned.length).toBe(1)
   // curl prints its write-out only when the transfer ends, so an SSE error event can come first. The status and Retry-After
   // behind it still count (the rest of the body is dropped); a curl that never prints them costs one bounded wait per attempt.
   const sseError = 'event: error\ndata: {"type":"error","error":{"type":"rate_limit_error","message":"untrusted message"}}\n\n'
@@ -746,7 +752,7 @@ test('doctor: invalid key without another upstream is explained', { options: { .
   world(on, null, LOCAL, { stdout: '', code: 0 })
   const text = (await $.command.run({ command: 'model-mod:doctor', args: '', origin: { kind: 'composer' } } as never)).text
   expect(text).toContain('The apiKey option holds characters that cannot be used.')
-  expect(text).toContain('Re-enter the key in plugin settings.')
+  expect(text).toContain('Re-enter the key in /plugin → model-mod configure.')
 })
 
 test('doctor: explicit models make an unsupported list informational', { options: { ...OPTIONS, models: LOCAL } }, async ($, on) => {
@@ -766,11 +772,12 @@ test('doctor: healthy API reports no problems', { options: OPTIONS }, async ($, 
 
 test('options: the key never enters an argument vector, models come from the upstream and the store keeps them', { options: OPTIONS }, async ($, on) => {
   const w = world(on, null, LOCAL, { stdout: SSE_OK, code: 0 }, { exitCode: 22, stdout: '' })
-  w.models = [LOCAL, 'gpt-image-2', 'claude-sonnet-5-5']
+  w.models = [LOCAL, 'gpt-image-2', 'claude-sonnet-5-5', KEY]
   const setup = await $.command.run({ command: 'model-mod:setup', args: '', origin: { kind: 'composer' }, presentation: { layout: 'main', columns: 80 } } as never)
   // Setup reports chat models without a settings paste block.
   expect(setup.text).toContain('1 local models selected')
   expect(setup.text).not.toMatch(/gpt-image|claude-sonnet/)
+  expect(setup.text).not.toContain(KEY)
   const { result } = await drain($.turn.step(STEP(LOCAL)))
   expect(result.answer).toBe('local answer')
   expect(w.reached).toEqual([])
@@ -2236,7 +2243,7 @@ test('API reasoning is never replayed to Codex', { options: { ...OPTIONS, ...COD
   expect(body.messages[1].content[0].type).toBe('tool_use')
 })
 
-test('options: leftover toolsFile, codexKeepReasoning and codexStopGate keys are ignored silently', { options: { ...OPTIONS, ...CODEX_OPTIONS, models: LOCAL, toolsFile: '/missing/tools.json', codexKeepReasoning: 'invalid', codexStopGate: 'on', codexStopGateBlocks: '2' } }, async ($, on) => {
+test('options: leftover toolsFile, codexKeepReasoning and codexStopGate keys are ignored silently', { options: { ...OPTIONS, ...CODEX_OPTIONS, models: LOCAL, imageModel: 'NONE', toolsFile: '/missing/tools.json', codexKeepReasoning: 'invalid', codexStopGate: 'on', codexStopGateBlocks: '2' } }, async ($, on) => {
   const notes = quotaLine(on)
   const w = world(on, null, CODEX_MODEL, { stdout: SSE_OK, code: 0 }, argv => {
     if (argv.includes('account-info')) return { exitCode: 0, stdout: JSON.stringify({ planType: 'plus' }) }
@@ -2249,6 +2256,9 @@ test('options: leftover toolsFile, codexKeepReasoning and codexStopGate keys are
   w.toolsList = ['WebSearch', 'mcp__model-mod__generate_image']
   expect((await drain($.turn.step(STEP(CODEX_MODEL)))).result.answer).toBe('local answer')
   expect(w.spawned[0]!.argv).not.toContain('--no-keep-reasoning')
+  expect((await drain($.turn.step(STEP(LOCAL)))).result.answer).toBe('local answer')
+  const apiBody = JSON.parse(w.spawned[1]!.input!) as { tools?: { name: string }[] }
+  expect((apiBody.tools ?? []).map(tool => tool.name)).not.toContain(IMAGE_CALL)
   expect(await $.classic.Stop({ session_id: 'leftover-stop', cwd: '/work', transcript_path: '/main.jsonl', stop_hook_active: false } as never)).toEqual({})
   const status = await $.command.run({ command: 'model-mod:status', args: '', origin: { kind: 'composer' } } as never)
   expect(statusRow(status.text, 'tools')).toBe('listed')
@@ -2617,12 +2627,12 @@ test('options: a retained key without a base URL never enables an API', { option
   expect(w.spawned).toEqual([])
 })
 
-test('setup: readding an API confirms the host and reuses the stored key', { options: { ...OPTIONS, baseUrl: '' } }, async ($, on) => {
+test('setup: readding an API confirms the origin and reuses the stored key', { options: { ...OPTIONS, baseUrl: '' } }, async ($, on) => {
   const w = world(on, null, LOCAL, { stdout: '', code: 0 })
   w.models = [LOCAL]
   w.answers = ['Use stored key', 'Keep (recommended)', 'All (recommended)']
   expect((await $.command.run(SETUP)).text).toContain('1 local models selected')
-  expect(w.questions[0]!.question).toContain('127.0.0.1')
+  expect(w.questions[0]!.question).toContain(new URL(w.fetched[0]!.url).origin)
   expect(w.questions[0]!.fetchedCount).toBe(0)
   expect(new URL(w.fetched[0]!.url).hostname).toBe(new URL(OPTIONS.baseUrl).hostname)
   expect(new URL(w.fetched[0]!.url).pathname).toBe('/v1/models')
@@ -2657,12 +2667,12 @@ test('setup: a refused API URL can be replaced only after stored-key confirmatio
   expect(w.fetched.map(({ url, matchesKey }) => ({ url, matchesKey }))).toEqual([{ url: 'http://localhost:9999/new/v1/models', matchesKey: true }])
 })
 
-test('setup: a changed destination requires another confirmation before any request', { options: { ...OPTIONS, baseUrl: '' } }, async ($, on) => {
+test('setup: a changed port requires another confirmation before any request', { options: { ...OPTIONS, baseUrl: '' } }, async ($, on) => {
   const w = world(on, null, LOCAL, { stdout: '', code: 0 })
   w.models = [LOCAL]
-  w.answers = ['Use stored key', 'Change', 'http://localhost:9999/new', 'Cancel, set a new key in /plugin first']
+  w.answers = ['Use stored key', 'Change', 'http://127.0.0.1:9999/new', 'Cancel, set a new key in /plugin first']
   expect((await $.command.run(SETUP)).text).toContain('set an API key in /plugin')
-  expect(w.questions.at(-1)!.question).toContain('localhost')
+  expect(w.questions.at(-1)!.question).toContain('http://127.0.0.1:9999')
   expect(w.fetched).toEqual([])
   expect(w.saved).toEqual([])
 })

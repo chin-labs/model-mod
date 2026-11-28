@@ -4,6 +4,8 @@ import { MessagesStream } from './sse.ts'
 test('Messages SSE emits tool chunks only after the block stops without delaying text', () => {
   const parser = new MessagesStream('gpt-6-sol')
   const frame = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
+  expect(parser.push(frame('message_start', null) + frame('error', 1) + frame('message_stop', 'ignored'))).toEqual([])
+  expect(parser.complete).toBe(false)
   expect(parser.push(frame('message_start', { message: { usage: { input_tokens: 1 } } }) +
     frame('content_block_start', { index: 0, content_block: { type: 'text', text: 'Reading.' } })))
     .toEqual([{ kind: 'text', index: 0, text: 'Reading.' }])
