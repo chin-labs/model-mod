@@ -45,6 +45,23 @@ type StepFailureInput = {
 }
 type StepDecision = { kind: 'failure'; reason: string; limitFailed: boolean } | { kind: 'not-logged-in' } | { kind: 'thinking' } |
   { kind: 'retry'; delay: number; status?: string; loginRecheck: boolean }
+export function describeCodexFailure(account: string, errorCode: string | undefined, errorMessage: string,
+  exitCode: number | null, httpStatus: number): { notLoggedIn: true } | { reason: string; terminal: boolean } {
+  const prefix = `Codex login (${account}): `
+  if (errorCode === 'codex_rejected_request') return { reason: prefix + 'request rejected by Codex; update model-mod or report this', terminal: true }
+  if (errorCode === 'unsupported_item') {
+    const kind = /unsupported codex behavior: ([A-Za-z0-9_-]{1,64})/.exec(errorMessage)?.[1] ?? 'unknown'
+    return { reason: prefix + `Codex used a built-in tool that model-mod does not support (${kind}); try again, and report it if it keeps happening`, terminal: true }
+  }
+  if (errorCode === 'protocol' || exitCode === 65) return { reason: prefix + 'incompatible app-server protocol; update or check Codex', terminal: true }
+  if (errorCode === 'codex_unavailable' || exitCode === 66) return { reason: prefix + 'codex unavailable; install Codex or configure codexBin', terminal: true }
+  if (errorCode === 'codex_too_old' || exitCode === 67) return { reason: prefix + 'codex too old; upgrade to 0.165.0 or newer', terminal: true }
+  if (errorCode === 'codex_not_logged_in' || exitCode === 68) return { notLoggedIn: true }
+  if (errorCode === 'invalid_home' || exitCode === 69) return { reason: prefix + 'account directory missing; run /model-mod:setup', terminal: true }
+  if (exitCode === 78) return { reason: prefix + 'Python too old; install Python 3.9 or newer', terminal: true }
+  return { terminal: false, reason: prefix + (httpStatus === 429 ? 'rate limited; check the account quota or try again later' : httpStatus === 504 ? 'app-server timed out; try again in a moment' : 'app-server request failed; check Codex and try again') }
+}
+
 export function classifyStepFailure(input: StepFailureInput): StepDecision {
   let { codex, error, exitCode, httpStatus, rawError, retryAfter, streamed, sendThinking, attempt, retryDelays } = input
   const curlError = [6, 7].includes(exitCode ?? 0) ? `could not connect (curl ${exitCode})` :
@@ -68,19 +85,10 @@ export function classifyStepFailure(input: StepFailureInput): StepDecision {
       errorCode = value.error?.code
       errorMessage = typeof value.error?.message === 'string' ? value.error.message : ''
     } catch { /* no structured error */ }
-    const prefix = `Codex login (${codex.account}): `
-    if (errorCode === 'codex_rejected_request') return { kind: 'failure', reason: prefix + 'request rejected by Codex; update model-mod or report this', limitFailed: false }
-    if (errorCode === 'unsupported_item') {
-      const kind = /unsupported codex behavior: ([A-Za-z0-9_-]{1,64})/.exec(errorMessage)?.[1] ?? 'unknown'
-      return { kind: 'failure', reason: prefix + `Codex used a built-in tool that model-mod does not support (${kind}); try again, and report it if it keeps happening`, limitFailed: false }
-    }
-    if (errorCode === 'protocol' || exitCode === 65) return { kind: 'failure', reason: prefix + 'incompatible app-server protocol; update or check Codex', limitFailed: false }
-    if (errorCode === 'codex_unavailable' || exitCode === 66) return { kind: 'failure', reason: prefix + 'codex unavailable; install Codex or configure codexBin', limitFailed: false }
-    if (errorCode === 'codex_too_old' || exitCode === 67) return { kind: 'failure', reason: prefix + 'codex too old; upgrade to 0.165.0 or newer', limitFailed: false }
-    if (errorCode === 'codex_not_logged_in' || exitCode === 68) return { kind: 'not-logged-in' }
-    if (errorCode === 'invalid_home' || exitCode === 69) return { kind: 'failure', reason: prefix + 'account directory missing; run /model-mod:setup', limitFailed: false }
-    if (exitCode === 78) return { kind: 'failure', reason: prefix + 'Python too old; install Python 3.9 or newer', limitFailed: false }
-    reason = prefix + (httpStatus === 429 ? 'rate limited; check the account quota or try again later' : httpStatus === 504 ? 'app-server timed out; try again in a moment' : 'app-server request failed; check Codex and try again')
+    const failure = describeCodexFailure(codex.account, errorCode, errorMessage, exitCode, httpStatus)
+    if ('notLoggedIn' in failure) return { kind: 'not-logged-in' }
+    reason = failure.reason
+    if (failure.terminal) return { kind: 'failure', reason, limitFailed: false }
   }
   const transient = codex
     ? (errorCode === undefined || errorCode === 'bridge_error' || errorCode === 'timeout') && (RETRYABLE_HTTP_STATUS.includes(httpStatus) || httpStatus >= 500)

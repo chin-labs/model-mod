@@ -591,7 +591,7 @@ test('a config that lists a Claude model ID leaves the mod inert', async ($, on)
 })
 
 test('a config whose upstream is the subscription API leaves the mod inert', async ($, on) => {
-  const w = world(on, { ...baseConfig, baseUrl: 'https://api.anthropic.com' }, LOCAL, { stdout: SSE_OK, code: 0 })
+  const w = world(on, { ...baseConfig, baseUrl: 'https://api.anthropic.com.' }, LOCAL, { stdout: SSE_OK, code: 0 })
   const stream = $.turn.step(STEP(LOCAL))
   for await (const _chunk of stream) { /* none expected */ }
   expect(w.reached).toEqual(['turn.step'])
@@ -1291,15 +1291,17 @@ for (const scope of ['local', 'project', 'user'] as const) {
   })
 }
 
-test('setup: Change URL fetches that endpoint and saves it after fetching models', { options: OPTIONS }, async ($, on) => {
-  const w = world(on, null, LOCAL, { stdout: '', code: 0 })
-  w.models = [LOCAL]; w.scopes.project = { enabledPlugins: { 'model-mod@test': true } }
-  w.answers = ['Change', 'http://localhost:9999/proxy/', 'All (recommended)']
-  const out = await $.command.run(SETUP)
-  expect(out.text).toContain('1 local models selected')
-  expect(w.fetched[0]!.url).toBe('http://localhost:9999/proxy/v1/models')
-  expect(w.saved[0]!.value).toBe('http://localhost:9999/proxy')
-})
+for (const baseUrl of ['http://localhost:9999/proxy', 'https://my-anthropic.com/proxy']) {
+  test(`setup: Change URL fetches and saves ${baseUrl}`, { options: OPTIONS }, async ($, on) => {
+    const w = world(on, null, LOCAL, { stdout: '', code: 0 })
+    w.models = [LOCAL]; w.scopes.project = { enabledPlugins: { 'model-mod@test': true } }
+    w.answers = ['Change', baseUrl + '/', 'All (recommended)']
+    const out = await $.command.run(SETUP)
+    expect(out.text).toContain('1 local models selected')
+    expect(w.fetched[0]!.url).toBe(baseUrl + '/v1/models')
+    expect(w.saved[0]!.value).toBe(baseUrl)
+  })
+}
 
 test('setup: API option failure restores the endpoint and model cache', { options: OPTIONS }, async ($, on) => {
   const w = world(on, null, LOCAL, { stdout: '', code: 0 })
@@ -1638,7 +1640,7 @@ test('setup: the bridge never gets a pane', { options: OPTIONS }, async ($, on) 
   expect(w.questions).toHaveLength(2)
 })
 
-for (const url of ['https://api.anthropic.com', 'https://claude.ai', 'https://tenant.claude.ai']) {
+for (const url of ['https://api.anthropic.com', 'https://api.anthropic.com.', 'https://claude.ai', 'https://tenant.claude.ai']) {
   test(`setup: rejects subscription endpoint ${url}`, { options: OPTIONS }, async ($, on) => {
     const w = world(on, null, LOCAL, { stdout: '', code: 0 })
     w.answers = ['Change', url]

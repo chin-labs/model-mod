@@ -2,7 +2,7 @@ import type { EngineInterface, PluginOptions, Register, SessionMessage, TurnStep
 import { update } from 'claude-code'
 import type { EnvMemo, FallbackMemo, TrackedAgent } from '../types'
 import { MessagesStream } from './sse.ts'
-import { buildStepMessages, parseStepStderr, classifyStepFailure, API_SIGNATURE, type Thinking } from './step.ts'
+import { buildStepMessages, parseStepStderr, classifyStepFailure, describeCodexFailure, API_SIGNATURE, type Thinking } from './step.ts'
 import { htmlToText } from './text.ts'
 import { beginSetupPane, dismissSetupPane, menuInPane, openPane, registerPane, setupPaneClosed } from './pane.tsx'
 import { commitSettings, resumeCommit } from './commit.ts'
@@ -14,6 +14,9 @@ import type { Check, ModelResult } from './doctor.ts'
 import type { Group, QuotaBlock, QuotaWindow, Row, StatusView } from './status.ts'
 
 const statusText = (text: string) => text.replace(/^model-mod: /, '')
+function tryToast($: EngineInterface, text: string, options?: Parameters<EngineInterface['ui']['toast']>[1]) {
+  try { $.ui.toast(text, options) } catch { /* optional notification */ }
+}
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,99}$/
 const NOT_CHAT = /claude|anthropic|image|auto-review|embed|tts|whisper|moderation/i
 const OFFICIAL_ALIAS = /^(sonnet|opus|haiku|fable|best|default|opusplan)(\[1m\])?$/i
@@ -26,11 +29,14 @@ const DEFAULT_BASE_URL = 'http://127.0.0.1:8317'
 const IN_SETTINGS_FILE = 'in the settings file (see Advanced options in the configuration docs)'
 
 function endpoint(value: string): string {
-  const url = new URL(value.trim())
+  return upstreamEndpoint(new URL(value.trim()))
+}
+
+function upstreamEndpoint(url: URL): string {
   const host = url.hostname.toLowerCase().replace(/\.$/, '')
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash ||
       !/^(\[[0-9a-f:.]+\]|[a-z0-9_]([a-z0-9._-]*[a-z0-9_])?)$/.test(host) ||
-      ['anthropic.com', 'claude.ai'].some(d => host === d || host.endsWith(d))) throw new Error('refused upstream URL')
+      ['anthropic.com', 'claude.ai'].some(d => host === d || host.endsWith('.' + d))) throw new Error('refused upstream URL')
   return url.origin + url.pathname.replace(/\/+$/, '')
 }
 
@@ -485,15 +491,14 @@ async function loadNow($: EngineInterface) {
         !candidate.models.every((m: unknown) => typeof m === 'string' && m.length > 0 && !/claude|anthropic/i.test(m)) ||
         !Number.isInteger(candidate.maxTokens) || candidate.maxTokens <= 0) return undefined
     const url = new URL(candidate.baseUrl)
-    const host = url.hostname.toLowerCase().replace(/\.$/, '')
-    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash ||
-        !/^(\[[0-9a-f:.]+\]|[a-z0-9_]([a-z0-9._-]*[a-z0-9_])?)$/.test(host) ||
-        ['anthropic.com', 'claude.ai'].some(d => host === d || host.endsWith(d))) {
+    let baseUrl: string
+    try { baseUrl = upstreamEndpoint(url) } catch {
       $.ui.status('refused upstream host; mod is inert.')
       return undefined
     }
-    const built: Config = { ...candidate, prompts: await loadPrompts($, candidate.promptsDir),
-      baseUrl: url.origin + url.pathname.replace(/\/+$/, ''), maxTokens: candidate.maxTokens as number,
+    const { promptsDir, ...runtime } = candidate
+    const built: Config = { ...runtime, prompts: await loadPrompts($, promptsDir),
+      baseUrl, maxTokens: candidate.maxTokens as number,
       explicitModels: candidate.models.length > 0, imageAuto: fromOptions && candidate.imageAuto === true,
       source: fromOptions ? 'options' : 'file',
       defaultWindow: fromOptions && Number.isInteger(candidate.defaultWindow) && (candidate.defaultWindow as number) >= 32_000 &&
@@ -1068,18 +1073,11 @@ function loginCommand(c: Config, item: CodexAccount): string {
 function codexRunError(c: Config, item: CodexAccount, run: { stdout: string; stderr: string; exitCode: number }): string {
   let code = '', message = ''
   try { const error = JSON.parse(run.stdout).error; code = error?.code ?? ''; message = error?.message ?? '' } catch { /* no structured error */ }
-  const prefix = `model-mod: Codex login (${item.account}): `
-  if (code === 'codex_rejected_request') return prefix + 'request rejected by Codex; update model-mod or report this'
-  if (code === 'unsupported_item') return prefix + `Codex used a built-in tool that model-mod does not support (${/unsupported codex behavior: ([A-Za-z0-9_-]{1,64})/.exec(message)?.[1] ?? 'unknown'}); try again, and report it if it keeps happening`
-  if (code === 'protocol' || run.exitCode === 65) return prefix + 'incompatible app-server protocol; update or check Codex'
-  if (code === 'codex_unavailable' || run.exitCode === 66) return prefix + 'codex unavailable; install Codex or configure codexBin'
-  if (code === 'codex_too_old' || run.exitCode === 67) return prefix + 'codex too old; upgrade to 0.165.0 or newer'
-  if (code === 'codex_not_logged_in' || run.exitCode === 68) return prefix + `not logged in; run ${loginCommand(c, item)} in your terminal`
-  if (code === 'invalid_home' || run.exitCode === 69) return prefix + 'account directory missing; run /model-mod:setup'
-  if (run.exitCode === 78) return prefix + 'Python too old; install Python 3.9 or newer'
-  if (/model-mod-http:429\b/.test(run.stderr)) return prefix + 'rate limited; check the account quota or try again later'
-  if (/model-mod-http:504\b/.test(run.stderr)) return prefix + 'app-server timed out; try again in a moment'
-  return prefix + 'app-server request failed; check Codex and try again'
+  const status = /model-mod-http:429\b/.test(run.stderr) ? 429 : /model-mod-http:504\b/.test(run.stderr) ? 504 : 0
+  const failure = describeCodexFailure(item.account, code, message, run.exitCode, status)
+  return 'notLoggedIn' in failure
+    ? `model-mod: Codex login (${item.account}): not logged in; run ${loginCommand(c, item)} in your terminal`
+    : 'model-mod: ' + failure.reason
 }
 async function messagesOnce($: EngineInterface, c: Config, model: string, body: object, maxTime: string, timeoutMs: number) {
   const codex = c.codex?.get(model)
@@ -1669,7 +1667,7 @@ async function statusReport($: EngineInterface, e: { presentation?: { columns?: 
   let search: Awaited<ReturnType<typeof codexWebSearchState>> = 'on'
   let readings: CodexReading[] = []
   if (accounts.length) {
-    try { void $.ui.toast('Reading Codex quota…', { timeoutMs: 3000 }).catch(() => {}) } catch { /* no toast here */ }
+    tryToast($, 'Reading Codex quota…', { timeoutMs: 3000 })
     search = await codexWebSearchState($, c)
     readings = await Promise.all(accounts.map(item => readCodexAccount($, c, item)))
   }
@@ -1850,7 +1848,7 @@ async function admin($: EngineInterface, e: { origin: { kind: string }; presenta
         }
         if (!storedUrl) return { text: 'model-mod: configure a valid API key in /plugin before setup.' }
       }
-      return { text: await configurePicker($, c ?? { baseUrl: typeof pluginOptions.baseUrl === 'string' && pluginOptions.baseUrl.trim() || DEFAULT_BASE_URL, models: [] }, interactive, status) }
+      return { text: await configurePicker($, c ?? { baseUrl: storedUrl || DEFAULT_BASE_URL, models: [] }, interactive, status) }
     } catch { return { text: 'model-mod: setup cancelled, nothing changed' } }
   }
   if (arg === 'doctor') return { text: await doctorReport($, c, e.presentation?.columns) }
@@ -2280,15 +2278,15 @@ export const register: Register = (on, options) => {
       // The native command accepts a model it does not list only through this variable (the typed-ID path sets it too).
       try { await $.env.set('ANTHROPIC_CUSTOM_MODEL_OPTION', id) } catch { return 'model-mod: could not prepare the local model; model not changed.' }
       $.clock.after(0, () => {
-        void $.command.run({ command: 'model', args: id }).then(run => { if (run.text) void $.ui.toast(run.text) })
-          .catch(() => { void $.ui.toast('model-mod: model not changed.').catch(() => {}) })
+        void $.command.run({ command: 'model', args: id }).then(run => { if (run.text) tryToast($, run.text) })
+          .catch(() => { tryToast($, 'model-mod: model not changed.') })
       })
       return undefined
     }
     // The pane outlives this hook (a hook may run for 10 s of its own time, a person may take longer), so its
     // choices are applied from its handlers and reported as a toast.
     if (e.origin.kind === 'composer') {
-      const toast = (text?: string) => { if (text) void $.ui.toast(text).catch(() => {}) }
+      const toast = (text?: string) => { if (text) tryToast($, text) }
       const labels = new Map(c.models.map(id => [modelLabel(c, id), id]))
       const shown = await openPane($, { local: [...labels.keys()], current: modelLabel(c, current) }, {
         pick: async label => toast(await apply(labels.get(label))),
