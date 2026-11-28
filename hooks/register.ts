@@ -843,17 +843,18 @@ const approvedTools = new Set<string>()
 // A tool a hook answers never reaches the engine's permission prompt (the prompt belongs to the core step after the
 // hooks), so the replacements for WebSearch/WebFetch and generate_image ask here with the engine's own verdict: an allow
 // rule or bypass mode lets the call through, a deny rule refuses, anything else asks the person. `-p` has nobody to ask.
-async function permitted($: EngineInterface, e: { tool: string }, tool: string, what: string, approvalKey = tool): Promise<string | undefined> {
+async function permitted($: EngineInterface, e: { tool: string }, tool: string, what: string, approvalKey = tool, callApprovals?: Set<string>): Promise<string | undefined> {
   const { tool: _name, tool_use_id: _id, agentId: _agent, ...input } = e as unknown as Record<string, unknown>
   let verdict: { decision: string; reason?: string } = { decision: 'ask' }
   try { verdict = await $.tool.check({ tool, input } as never) } catch { /* Fall back to the ask decision. */ }
   if (verdict.decision === 'allow') return undefined
   if (verdict.decision === 'deny') return verdict.reason ?? `${tool} is not permitted.`
-  if (approvedTools.has(approvalKey)) return undefined
+  if (approvedTools.has(approvalKey) || callApprovals?.has(approvalKey)) return undefined
   const always = 'Yes, and do not ask again this session'
   try {
     const answer = await $.ui.ask(what, ['Yes', always, 'No'])
     if (answer === always) approvedTools.add(approvalKey)
+    if (answer === 'Yes') callApprovals?.add(approvalKey)
     return answer === 'Yes' || answer === always ? undefined : 'The user declined this tool call.'
   } catch {
     return `${tool} needs the user's approval and nobody could be asked.`
@@ -1853,7 +1854,7 @@ async function admin($: EngineInterface, e: { origin: { kind: string }; presenta
         }
         if (!storedUrl) return { text: 'model-mod: configure a valid API key in /plugin before setup.' }
       }
-      return { text: await configurePicker($, c ?? { baseUrl: storedUrl || DEFAULT_BASE_URL, models: [] }, interactive, status) }
+      return { text: await configurePicker($, c ?? { baseUrl: storedUrl || DEFAULT_BASE_URL, models: [] }, interactive, status, c?.key ? new URL(c.baseUrl).origin : undefined) }
     } catch { return { text: 'model-mod: setup cancelled, nothing changed' } }
   }
   if (arg === 'doctor') return { text: await doctorReport($, c, e.presentation?.columns) }
@@ -2090,6 +2091,7 @@ export const register: Register = (on, options) => {
       if (!c) return answer('Web fetch is not configured.', true)
       if (await bridgeModel($, e, c) === undefined) return answer('web_fetch is only available while a local model is selected. With this model, use the built-in WebFetch tool instead.', true)
       let url = String((e as unknown as Record<string, unknown>).url ?? '').trim()
+      const callApprovals = new Set<string>()
       for (let redirects = 0; ; redirects++) {
         let parsed: URL
         try { parsed = new URL(url) } catch { return answer('url is not a valid URL.', true) }
@@ -2099,13 +2101,11 @@ export const register: Register = (on, options) => {
         const host = parsed.hostname
         const literal = /^\d+\.\d+\.\d+\.\d+$/.test(host) || host.startsWith('[')
         if (PRIVATE_HOST.test(host) || (literal && privateAddress(host.replace(/^\[|\]$/g, '')))) return answer(PRIVATE_FETCH, true)
-        if (redirects === 0) {
-          // "Do not ask again" remembers the host, not the tool: a page must not be able to send the next fetch to another host unasked.
-          // Shown from the parsed URL: the parser drops tabs and newlines, so the raw text could push the real host out of view.
-          const shown = parsed.href.length > 300 ? `${parsed.href.slice(0, 300)}... (${parsed.href.length - 300} more characters)` : parsed.href
-          const refused = await permitted($, e, WEB_FETCH_TOOL, `Fetch ${shown}?`, `${WEB_FETCH_TOOL}:${host}`)
-          if (refused) return answer(refused, true)
-        }
+        // Use the parsed URL for both the permission check and the prompt, so neither can miss the actual destination.
+        const shown = parsed.href.length > 300 ? `${parsed.href.slice(0, 300)}... (${parsed.href.length - 300} more characters)` : parsed.href
+        const hop = { ...e, url: parsed.href }
+        const refused = await permitted($, hop, WEB_FETCH_TOOL, `Fetch ${shown}?`, `${WEB_FETCH_TOOL}:${host}`, callApprovals)
+        if (refused) return answer(refused, true)
         let addresses = [host]
         if (!literal) {
           const resolved = await resolveHost($, host)

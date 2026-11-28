@@ -45,7 +45,7 @@ At startup Claude Code may warn that a non-Claude model ID is not recognized and
 
 ## Known limitations
 
-Selecting a model from a removed upstream is refused, so choose another model. APIs supplied by `MODEL_MOD_CONFIG` cannot be removed from setup; edit that file yourself. Removing an API disables it but leaves its key in the client’s secure storage; model-mod cannot clear the key. When readding it, setup confirms the host before sending the stored key.
+Selecting a model from a removed upstream is refused, so choose another model. APIs supplied by `MODEL_MOD_CONFIG` cannot be removed from setup; edit that file yourself. Removing an API disables it but leaves its key in the client’s secure storage; model-mod cannot clear the key. When readding an API or changing its origin, setup confirms the destination before sending the stored key.
 
 | Area | What to expect | Workaround |
 |---|---|---|

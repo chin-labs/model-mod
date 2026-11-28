@@ -2,6 +2,12 @@
 
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Every release that changes plugin code or manifest files raises the `version` in `.claude-plugin/plugin.json`; installed clients only pick up a release whose version differs from the one they have.
 
+## Unreleased
+
+### Fixed
+- `web_fetch` checks permission rules on every redirect and requires approval for a different host just as for a direct fetch.
+- Setup confirms an API origin change before sending the stored key to the new origin.
+
 ## 0.2.10 - 2026-11-27
 
 ### Changed

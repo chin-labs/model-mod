@@ -1143,6 +1143,39 @@ for (const system of ['Linux', 'Darwin']) {
     })
   }
 
+  test(`web_fetch (${system}): redirect permissions apply to each URL`, async ($, on) => {
+    const start = 'https://example.com/start'
+    const same = 'https://example.com/next'
+    const other = 'https://other.example/next'
+    let destination = same
+    let denied = ''
+    const checked: unknown[] = []
+    const w = world(on, baseConfig, LOCAL, { stdout: '', code: 0 }, argv => ({ exitCode: 0,
+      stdout: argv[0] === resolver ? dnsAnswer(PUBLIC_IP) : argv.at(-1) === start ?
+        `HTTP/1.1 302 Found\r\nLocation: ${destination}\r\n\r\n` : 'HTTP/1.1 200 OK\r\n\r\nPublic page' }))
+    w.system = system
+    on('tool.check', { tool: 'mcp__model-mod__web_fetch' }, async (_$, e) => {
+      const url = (e.input as { url: string }).url
+      checked.push(url)
+      return url === denied ? { decision: 'deny' as const, reason: 'Destination denied.' } : { decision: 'ask' as const }
+    })
+    for (const [target, blocked, answers, result, fetched] of [
+      [same, '', ['Yes'], 'Public page', [start, same]],
+      [same, same, ['Yes'], 'Destination denied.', [start]],
+      [other, other, ['Yes'], 'Destination denied.', [start]],
+      [other, '', ['Yes', 'No'], 'The user declined', [start]],
+    ] as const) {
+      destination = target
+      denied = blocked
+      w.answers = [...answers]
+      w.questions.length = w.ran.length = checked.length = 0
+      expect(await fetchOutcome($, start)).toContain(result)
+      expect(checked).toEqual([start, target])
+      expect(w.questions.map(q => q.question)).toEqual(answers.length === 2 ? [`Fetch ${start}?`, `Fetch ${target}?`] : [`Fetch ${start}?`])
+      expect(w.ran.filter(argv => argv[0] === 'curl').map(argv => argv.at(-1))).toEqual(fetched)
+    }
+  })
+
   test(`web_fetch (${system}): public redirects resolve and pin each hop, accept five hops and use the final headers and body`, async ($, on) => {
     const urls = ['https://example.com/start', 'https://example.com/next', 'http://other.example:8080/page',
       'https://ipv6.example/end', 'https://ipv6.example/again', 'https://example.com/final']
@@ -1295,7 +1328,7 @@ for (const baseUrl of ['http://localhost:9999/proxy', 'https://my-anthropic.com/
   test(`setup: Change URL fetches and saves ${baseUrl}`, { options: OPTIONS }, async ($, on) => {
     const w = world(on, null, LOCAL, { stdout: '', code: 0 })
     w.models = [LOCAL]; w.scopes.project = { enabledPlugins: { 'model-mod@test': true } }
-    w.answers = ['Change', baseUrl + '/', 'All (recommended)']
+    w.answers = ['Change', baseUrl + '/', 'Use stored key', 'All (recommended)']
     const out = await $.command.run(SETUP)
     expect(out.text).toContain('1 local models selected')
     expect(w.fetched[0]!.url).toBe(baseUrl + '/v1/models')
@@ -1309,7 +1342,7 @@ test('setup: API option failure restores the endpoint and model cache', { option
   w.store.models = [LOCAL]
   w.models = ['gpt-other']
   w.configSet = key => key.endsWith('.models') ? { deny: 'locked' } : undefined
-  w.answers = ['Change', 'http://localhost:9999/proxy', 'All (recommended)']
+  w.answers = ['Change', 'http://localhost:9999/proxy', 'Use stored key', 'All (recommended)']
   expect((await $.command.run(SETUP)).text).toContain('previous settings restored')
   expect(w.saved).toContainEqual({ key: 'model-mod.baseUrl', value: OPTIONS.baseUrl })
   expect(w.store.models).toEqual([LOCAL])
@@ -2675,20 +2708,28 @@ test('setup: a refused API URL can be replaced only after stored-key confirmatio
   expect(w.fetched.map(({ url, matchesKey }) => ({ url, matchesKey }))).toEqual([{ url: 'http://localhost:9999/new/v1/models', matchesKey: true }])
 })
 
-test('setup: a changed port requires another confirmation before any request', { options: { ...OPTIONS, baseUrl: '' } }, async ($, on) => {
-  const w = world(on, null, LOCAL, { stdout: '', code: 0 })
-  w.models = [LOCAL]
-  w.answers = ['Use stored key', 'Change', 'http://127.0.0.1:9999/new', 'Cancel, set a new key in /plugin first']
-  expect((await $.command.run(SETUP)).text).toContain('set an API key in /plugin')
-  expect(w.questions.at(-1)!.question).toContain('http://127.0.0.1:9999')
-  expect(w.fetched).toEqual([])
-  expect(w.saved).toEqual([])
-})
+for (const active of [false, true]) {
+  test(`setup: a changed origin requires confirmation before any request (active API: ${active})`, { options: active ? OPTIONS : { ...OPTIONS, baseUrl: '' } }, async ($, on) => {
+    const w = world(on, null, LOCAL, { stdout: '', code: 0 })
+    w.models = [LOCAL]
+    const target = active ? 'http://localhost:9999' : 'http://127.0.0.1:9999'
+    w.answers = [...(active ? [] : ['Use stored key']), 'Change', target + '/new', 'Cancel, set a new key in /plugin first']
+    expect((await $.command.run(SETUP)).text).toContain('set an API key in /plugin')
+    expect(w.questions.at(-1)!.question).toContain(target)
+    expect(w.fetched).toEqual([])
+    expect(w.saved).toEqual([])
+    expect(w.writes).toEqual([])
+    expect(w.store).toEqual({})
+  })
+}
 
-test('setup: a configured base URL does not ask for stored-key confirmation', { options: OPTIONS }, async ($, on) => {
+test('setup: a same-origin path change does not ask for stored-key confirmation', { options: OPTIONS }, async ($, on) => {
   const w = world(on, null, LOCAL, { stdout: '', code: 0 })
   w.models = [LOCAL]
+  const target = OPTIONS.baseUrl + '/proxy'
+  w.answers = ['Change', target, 'All (recommended)']
   expect((await $.command.run(SETUP)).text).toContain('1 local models selected')
+  expect(w.fetched[0]!.url).toBe(target + '/v1/models')
   expect(w.questions.some(q => q.question.includes('stored by the client'))).toBe(false)
 })
 
