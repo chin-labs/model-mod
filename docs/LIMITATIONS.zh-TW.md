@@ -20,7 +20,7 @@ Codex 額度用完不輪流換帳號，可設備援模型（不同帳號或上�
 
 ## 父 thread 隱私與清理
 
-`codexThreadReuse` 開啟時，符合條件的請求從短期父 thread 建立 ephemeral fork，並重放完整歷史。一台 Mac 上的小樣本測試觀察到快取重用改善，但不保證命中。`codexThreadReuse` 開啟時，帳號目錄中的父 rollout 含固定合成回合，以及工具名稱、描述與輸入 schema（這些可能含專案或使用者特有的文字，例如 MCP 工具描述），不含對話與系統提示；另含依網頁搜尋設定選定的固定 developer instructions。2026 年 11 月 1 日在一台 Mac 檢查帳號目錄內的 rollout、SQLite 與 log 檔，未發現對話、歷史或覆寫的 instructions；這不保證本機一定不留痕跡。內容仍會送到 OpenAI，與關閉此功能時相同。帳號目錄不存在時，model-mod 以 0700 權限建立；已存在的目錄（例如以手動登入指令建立者）保留原權限。每個工作階段的每個父 thread 都多一個短合成回合；切換設定可能建立另一個。登錄只含雜湊、thread ID、時間與數字形式的父 thread 用量，不含對話內容。不同工具清單可各有父 thread；每個工作階段與帳號最多保留四個 active 父 thread，超過時先刪除最久未使用者。閒置六小時的 TTL 由後續請求順手檢查；換父及工作階段結束時也會嘗試 `thread/delete`。這不是精確定時，也不保證刪除：失敗會在該帳號後續請求重試，已移除的帳號無法自動清理。不支援的平台或重用失敗時，bridge 會改用新的 ephemeral thread。將 `codexThreadReuse` 設為 `off` 可只使用 ephemeral thread 並避免存取登錄。
+`codexThreadReuse` 開啟時，符合條件的請求從短期父 thread 建立 ephemeral fork，並重放完整歷史。一台 Mac 上的小樣本測試觀察到快取重用改善，但不保證命中。`codexThreadReuse` 開啟時，帳號目錄中的父 rollout 含固定合成回合，以及工具名稱、描述與輸入 schema（這些可能含專案或使用者特有的文字，例如 MCP 工具描述），不含對話與系統提示；另含依網頁搜尋設定選定的固定 developer instructions。2026 年 11 月 1 日在一台 Mac 檢查帳號目錄內的 rollout、SQLite 與 log 檔，未發現對話、歷史或覆寫的 instructions；這不保證本機一定不留痕跡。內容仍會送到 OpenAI，與關閉此功能時相同。helper 會以 0700 權限建立不存在的帳號目錄；手動建立的目錄應以 `chmod 700` 將權限設為 0700。每個工作階段的每個父 thread 都多一個短合成回合；切換設定可能建立另一個。登錄只含雜湊、thread ID、時間與數字形式的父 thread 用量，不含對話內容。不同工具清單可各有父 thread；每個工作階段與帳號最多保留四個 active 父 thread，超過時先刪除最久未使用者。閒置六小時的 TTL 由後續請求順手檢查；換父及工作階段結束時也會嘗試 `thread/delete`。這不是精確定時，也不保證刪除：失敗會在該帳號後續請求重試，已移除的帳號無法自動清理。不支援的平台或重用失敗時，bridge 會改用新的 ephemeral thread。將 `codexThreadReuse` 設為 `off` 可只使用 ephemeral thread 並避免存取登錄。
 
 ## 已測試版本
 
@@ -112,7 +112,9 @@ SDK 與 `-p` 的呼叫端必須檢查結果文字是否以 `model-mod:` 開頭�
 
 ## 審查關卡限制
 
-結構化裁定的品質與漏判情況均未驗證；此功能不是安全或合規保證。在 gate 審查中按 Esc 會停止等待並向已啟動的 helper 送出 SIGTERM，審查會在未驗證下結束。二進位或無法讀取的未追蹤檔案、有未提交變更的 submodule，以及過大的 diff，無法由此 gate 審查。工作區變更後需重新審查；快照檢查後仍可能發生並行變更。`unknown`、錯誤與逾時都會回報未驗證的結果，需人工審查。
+結構化裁定的品質與漏判情況均未驗證；此功能不是安全或合規保證。在 gate 審查中按 Esc 會停止等待並向已啟動的 helper 送出 SIGTERM，審查會在未驗證下結束。二進位或無法讀取的未追蹤檔案、有未提交變更的 submodule，以及過大的 diff，無法由此 gate 審查。工作區變更後需重新審查；快照檢查後仍可能發生並行變更。`unknown`、錯誤與逾時都會回報未驗證的結果，需人工審查。透過 Git filter 儲存的檔案（例如 Git LFS 或 git-crypt）會以其儲存形式（指標檔或加密內容）呈現。
+
+## Transfer 限制
 
 Transfer 僅支援預設 Claude 設定目錄（`~/.claude`）；離線實測 Codex 0.166 的匯入偵測只搜尋 `HOME/.claude`，不搜尋自訂 `CLAUDE_CONFIG_DIR`。
 

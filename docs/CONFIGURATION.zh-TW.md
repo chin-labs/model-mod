@@ -23,6 +23,8 @@ API 伺服器路徑會把工作階段送往接受 Messages 風格串流請求（
 
 3. **找出 mod 需要的兩個值。** `baseUrl` 是伺服器位址，不含 `/v1`；CLIProxyAPI 預設監聽 8317 埠，所以預設 `baseUrl` 是 `http://127.0.0.1:8317`。上游若在別處執行，設定時請填它的位址。`apiKey` 是上游接受客戶端使用的金鑰（CLIProxyAPI 的金鑰定義在它自己的設定中），絕不是 Claude Code 訂閱的金鑰。
 
+若預設位址沒有服務在監聽，其他本機程序可能綁定該埠；請使用由你執行的上游。
+
 ## 系統工具
 
 需要 `curl` 與 `bash`，重試等待另需 `sleep`。網頁擷取另需 `uname` 與系統 resolver（Linux 用 `getent`，macOS 用 `dscacheutil`）；API 圖片生成另需 `sed`、`grep`、`tr`、`mktemp`、`ln`、`base64` 與 `wc`；Codex 圖片生成使用 Python 與官方 Codex CLI，審查關卡另需 `git`。

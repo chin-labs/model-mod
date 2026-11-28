@@ -23,6 +23,8 @@ For the API-server path, model-mod sends a session to a server that accepts Mess
 
 3. **Find the two values the mod needs.** `baseUrl` is the server's address without `/v1`; CLIProxyAPI listens on port 8317 by default, which is why the default `baseUrl` is `http://127.0.0.1:8317`. If your upstream runs elsewhere, enter its address when you configure. `apiKey` is a key your upstream accepts from clients (for CLIProxyAPI, one defined in its own configuration), never a key of Claude Code's subscription.
 
+If nothing listens on the default address, another local process could bind that port; use an upstream you run.
+
 ## System tools
 
 `curl` and `bash` are required, and retry waits need `sleep`. Web fetch also needs `uname` and a system resolver (`getent` on Linux, `dscacheutil` on macOS); API image generation also needs `sed`, `grep`, `tr`, `mktemp`, `ln`, `base64` and `wc`. Codex image generation uses Python and the official Codex CLI, and the review gate needs `git`.
