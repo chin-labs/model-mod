@@ -15,7 +15,12 @@ import type { Group, QuotaBlock, QuotaWindow, Row, StatusView } from './status.t
 
 const statusText = (text: string) => text.replace(/^model-mod: /, '')
 function tryToast($: EngineInterface, text: string, options?: Parameters<EngineInterface['ui']['toast']>[1]) {
-  try { $.ui.toast(text, options) } catch { /* optional notification */ }
+  try {
+    const result: unknown = $.ui.toast(text, options)
+    if (typeof (result as Partial<PromiseLike<unknown>> | null | undefined)?.then === 'function') {
+      void Promise.resolve(result).catch(() => {})
+    }
+  } catch { /* optional notification */ }
 }
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,99}$/
 const NOT_CHAT = /claude|anthropic|image|auto-review|embed|tts|whisper|moderation/i
