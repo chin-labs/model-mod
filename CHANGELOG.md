@@ -2,6 +2,17 @@
 
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Every release that changes plugin code or manifest files raises the `version` in `.claude-plugin/plugin.json`; installed clients only pick up a release whose version differs from the one they have.
 
+## 0.2.12 - 2026-11-29
+
+### Fixed
+- Codex login: models run commands with the provided Bash tool again. In 0.2.11 the helper told models that built-in shell tools were unavailable, and some models then stopped running commands at all. That instruction is removed; the instructions are the same as in 0.2.10.
+
+### Verified against a real Codex login
+Not run for this release. The helper's instructions are identical to 0.2.10's.
+
+### Not verified
+- Whether models that call Codex's built-in patch tool recover on their own; as in 0.2.10, the turn reports the rejected patch to the model.
+
 ## 0.2.11 - 2026-11-29
 
 ### Fixed
@@ -15,7 +26,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 ### Changed
 - The stored-key confirmation and the menus for removing an API or logging out of or removing a Codex account now list the safe choice first, including in the dialog fallback used in Remote Control and narrow terminals.
 - `/model-mod:status` and `/model-mod:doctor` distinguish a refused `baseUrl` from an invalid `apiKey`. Setup lets you replace a refused URL and explains when a key contains unusable characters, such as spaces in an authorization header pasted instead of a raw key. Key hints point to `/plugin → model-mod configure`. Status and doctor ignore an invalid key retained after an API is removed; setup still flags it when you try to readd that API.
-- For Codex login, the helper now tells the model to edit files only with the provided tools because built-in patch and shell tools are unavailable.
+- For Codex login, the helper now tells the model to edit files only with the provided tools because built-in patch and shell tools are unavailable. Reverted in 0.2.12: some models stopped running commands.
 - Documentation in English and Traditional Chinese: clarified redirect approvals, `chmod 700` for manually created account directories, where the model-list request sends the API key, what the review gate sees for files stored through Git LFS or git-crypt, and how another program can take a default port when nothing is listening. Moved Transfer limitations to their own section and removed duplicate Configuration text.
 - The first bullet of the 0.2.9 entry was corrected in place to distinguish the helper's HTTP 400 response from the generic failure shown in Claude Code sessions.
 - Internal: removed redundant and permutation tests and unused fake-Codex branches, pinned the helper check's JSON fields with a test, shared the upstream URL validator and Codex failure messages, handled failures from optional toasts, and removed the unused `promptsDir` runtime value. No behavior change is intended for these internal edits.
