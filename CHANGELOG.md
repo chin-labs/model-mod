@@ -2,11 +2,38 @@
 
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Every release that changes plugin code or manifest files raises the `version` in `.claude-plugin/plugin.json`; installed clients only pick up a release whose version differs from the one they have.
 
-## Unreleased
+## 0.2.11 - 2026-11-29
 
 ### Fixed
-- `web_fetch` checks permission rules on every redirect and requires approval for a different host just as for a direct fetch.
-- Setup confirms an API origin change before sending the stored key to the new origin.
+- `web_fetch` now checks permission rules on every redirect URL, not just the first URL. A redirect to a different host needs the same approval as a direct fetch.
+- When you change the active API's origin (scheme, host or port), readd a removed API, or repair a refused `baseUrl`, setup asks once before sending the stored key to the endpoint you choose. Readding no longer asks for approval to use the default loopback endpoint before you can enter your own.
+- An API stream with a duplicate, empty or missing tool-call ID in one response now fails the turn with `upstream sent an unreadable response` instead of mismatching tool results.
+- A complete API stream can succeed even if curl exits nonzero afterward. HTTP 400 or higher, curl exit 22, stream errors and cancellation still fail the turn. Server-sent event (SSE) data that decodes to something other than an object is ignored unless it is an error event, which still reports an error.
+- The model picker no longer offers a model ID that matches the API key echoed by the upstream. API models no longer list `generate_image` when image generation is off, and `imageModel` values such as `None` and `NONE` now mean no image model.
+- The upstream domain block now matches only `anthropic.com`, `claude.ai` and their subdomains. A host that merely ends in those letters (for example, `my-anthropic.com`) is no longer blocked by that rule.
+
+### Changed
+- The stored-key confirmation and the menus for removing an API or logging out of or removing a Codex account now list the safe choice first, including in the dialog fallback used in Remote Control and narrow terminals.
+- `/model-mod:status` and `/model-mod:doctor` distinguish a refused `baseUrl` from an invalid `apiKey`. Setup lets you replace a refused URL and explains when a key contains unusable characters, such as spaces in an authorization header pasted instead of a raw key. Key hints point to `/plugin → model-mod configure`. Status and doctor ignore an invalid key retained after an API is removed; setup still flags it when you try to readd that API.
+- For Codex login, the helper now tells the model to edit files only with the provided tools because built-in patch and shell tools are unavailable.
+- Documentation in English and Traditional Chinese: clarified redirect approvals, `chmod 700` for manually created account directories, where the model-list request sends the API key, what the review gate sees for files stored through Git LFS or git-crypt, and how another program can take a default port when nothing is listening. Moved Transfer limitations to their own section and removed duplicate Configuration text.
+- The first bullet of the 0.2.9 entry was corrected in place to distinguish the helper's HTTP 400 response from the generic failure shown in Claude Code sessions.
+- Internal: removed redundant and permutation tests and unused fake-Codex branches, pinned the helper check's JSON fields with a test, shared the upstream URL validator and Codex failure messages, handled failures from optional toasts, and removed the unused `promptsDir` runtime value. No behavior change is intended for these internal edits.
+
+### Verified against a real Codex login
+Not run for this release. The release commit changes only the version and this file.
+
+### Not verified
+- Codex CLI 0.172.0 through a full Claude Code session and on Windows.
+- Models other than the ones the 0.2.8 checks used.
+- The `web_fetch` redirect permission handling and the setup key confirmation were checked by the plugin tests only, not against real Claude Code permission rules or a real upstream.
+- Chat requests through a Codex login were not re-run for this release; the tool instruction text changed, and whether models follow it was not checked.
+- Other Codex login paths beyond the 0.2.8 checks (the tests use a fake `codex`).
+- Ignore handling for the review gate with Git versions other than the one used in testing, with ignore files that are not regular files, in linked worktrees and submodules, and on Windows.
+- The 8-option install form, the cleared retry status line and the unprefixed command results in Remote Control, desktop and VS Code sessions and on Windows.
+- The setup menu order in the dialog fallback was checked by the plugin tests only, not in Remote Control or a narrow terminal.
+- Whether a session started while the automatic fallback is active switches back after the reset.
+- The text values `off`, `false` and `0` for `keepThinking`, `localTitle` and `localContext` in a configuration file are not covered by the tests. In a terminal session against a local test upstream, `keepThinking` and `localContext` behaved as off for these values and for the JSON number `0`, and no local title request was sent for `localTitle`; the title request to the official side was not observed.
 
 ## 0.2.10 - 2026-11-27
 
