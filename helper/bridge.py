@@ -36,7 +36,6 @@ DEFAULT_CONTEXT_WINDOW = 128_000
 WAIT_ITEMS = frozenset(('collabAgentToolCall', 'sleep'))
 ALLOWED_MCP_TOOLS = frozenset(('list_mcp_resources', 'list_mcp_resource_templates'))
 TOOL_INSTRUCTIONS = ('Use only the provided function tools. Do not use built-in sleep, wait, collaboration, or subagent tools. '
-                     'Edit files only with the provided tools; built-in patch and shell tools are unavailable. '
                      'To wait for background work, end this turn; the client will notify you when it completes.')
 NOT_CHAT = re.compile(r'claude|anthropic|image|auto-review|embed|tts|whisper|moderation', re.I)
 COMMON_FEATURES = ('apps', 'multi_agent', 'image_generation', 'browser_use', 'in_app_browser', 'goals',

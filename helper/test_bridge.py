@@ -390,7 +390,6 @@ class Contract(unittest.TestCase):
                 records = [json.loads(line) for line in log.read_text().splitlines()]
                 instructions = next(row['params']['developerInstructions'] for row in records if row.get('method') == 'thread/start')
                 self.assertEqual('native web search' in instructions, enabled)
-                self.assertIn('Edit files only with the provided tools; built-in patch and shell tools are unavailable.', instructions)
                 mismatch = self.run_bridge(mode='bad_web_search', extra=extra)
                 self.assertEqual(mismatch.returncode, 65)
                 self.assertIn('incompatible codex app-server protocol (web_search)', mismatch.stdout)
