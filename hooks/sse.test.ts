@@ -160,6 +160,26 @@ test('Messages SSE reports invalid event and tool JSON without processing later 
   }
 })
 
+test('Messages SSE rejects duplicate and empty tool IDs before emitting the second tool or stop', () => {
+  const frame = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
+  for (const id of ['t', '']) {
+    const parser = new MessagesStream('gpt-6-sol')
+    const chunks = parser.push(
+      frame('content_block_start', { index: 0, content_block: { type: 'tool_use', id: 't', name: 'Read' } }) +
+      frame('content_block_stop', { index: 0 }) +
+      frame('content_block_start', { index: 1, content_block: { type: 'tool_use', id, name: 'Read' } }) +
+      frame('content_block_stop', { index: 1 }) +
+      frame('message_stop', {}),
+    )
+    expect(chunks).toEqual([
+      { kind: 'tool', index: 0, id: 't', name: 'Read' },
+      { kind: 'input', index: 0, json: '{}' },
+    ])
+    expect(parser.error).toEqual({ type: 'invalid_stream' })
+    expect(parser.complete).toBe(false)
+  }
+})
+
 test('Messages SSE ignores frames after message_stop in the same push', () => {
   const parser = new MessagesStream('gpt-6-sol')
   expect(parser.push('event: message_stop\ndata: {}\n\nevent: content_block_start\ndata: {"content_block":{"type":"text","text":"late"}}\n\nevent: error\ndata: {"error":{"type":"late"}}\n\n'))

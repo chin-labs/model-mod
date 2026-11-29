@@ -6,6 +6,7 @@ export class MessagesStream {
   private scanOffset = 0
   private tools = new Map<number, { id: string; name: string; json: string; input: unknown }>()
   private pendingTools = new Set<number>()
+  private toolIds = new Set<string>()
   private reasoning = new Map<number, { thinking: string; signature: string }>()
   answer = ''
   complete = false
@@ -69,7 +70,14 @@ export class MessagesStream {
         if (block?.type === 'thinking') {
           this.reasoning.set(index, { thinking: '', signature: typeof block.signature === 'string' ? block.signature : '' })
         } else if (block?.type === 'tool_use') {
-          this.tools.set(index, { id: block.id, name: block.name, json: '', input: block.input ?? {} })
+          const id = block.id
+          if (typeof id !== 'string' || id.length === 0 || this.toolIds.has(id)) {
+            this.error = { type: 'invalid_stream' }
+            this.buffer = ''
+            break
+          }
+          this.toolIds.add(id)
+          this.tools.set(index, { id, name: block.name, json: '', input: block.input ?? {} })
           this.pendingTools.add(index)
         } else if (block?.type === 'text' && block.text) {
           this.answer += block.text
