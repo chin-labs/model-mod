@@ -754,11 +754,16 @@ test('doctor: rejected API key is explained without exposing it', { options: OPT
   expect(missing.text).toContain('[!]  API models list')
 })
 
-test('doctor: invalid key without another upstream is explained', { options: { ...OPTIONS, apiKey: 'bad key' } }, async ($, on) => {
-  world(on, null, LOCAL, { stdout: '', code: 0 })
-  const text = (await $.command.run({ command: 'model-mod:doctor', args: '', origin: { kind: 'composer' } } as never)).text
-  expect(text).toContain('The apiKey option holds characters that cannot be used.')
-  expect(text).toContain('Re-enter the key in /plugin → model-mod configure.')
+test('setup, status and doctor: invalid key without another upstream is explained', { options: { ...OPTIONS, apiKey: 'bad key' } }, async ($, on) => {
+  const w = world(on, null, LOCAL, { stdout: '', code: 0 })
+  for (const command of ['model-mod:setup', 'model-mod:status', 'model-mod:doctor']) {
+    const text = (await $.command.run({ command, args: '', origin: { kind: 'composer' } } as never)).text ?? ''
+    expect(text.replace(/\s+/g, ' ')).toContain(command === 'model-mod:doctor'
+      ? 'The apiKey option holds characters that cannot be used.'
+      : 'Invalid apiKey. Enter the raw API key without spaces or an authorization prefix')
+    expect(text).not.toContain('bad key')
+  }
+  expect(w.fetched).toEqual([])
 })
 
 test('doctor: explicit models make an unsupported list informational', { options: { ...OPTIONS, models: LOCAL } }, async ($, on) => {
@@ -1864,6 +1869,16 @@ test('status and doctor: reserved API model entry is explained without exposing 
   }
 })
 
+test('status and doctor: a refused API endpoint names the field to fix', { options: { ...OPTIONS, baseUrl: '127.0.0.1:9999' } }, async ($, on) => {
+  const w = world(on, null, LOCAL, { stdout: '', code: 0 })
+  for (const command of ['model-mod:status', 'model-mod:doctor']) {
+    const text = (await $.command.run({ command, args: '', origin: { kind: 'composer' } } as never)).text ?? ''
+    expect(text.replace(/\s+/g, ' ')).toContain('baseUrl is refused. Set an allowed upstream URL starting with http:// or https://')
+    expect(text).not.toContain(KEY)
+  }
+  expect(w.fetched).toEqual([])
+})
+
 test('doctor: missing quota usage is a problem', { options: CODEX_OPTIONS }, async ($, on) => {
   quotaLine(on)
   world(on, null, CODEX_MODEL, { stdout: '', code: 0 }, argv => argv.includes('rate-limits') ? { exitCode: 0, stdout: JSON.stringify({ primary: { resetsAt: 3600 } }) } : { exitCode: 0, stdout: JSON.stringify({ loggedIn: true }) })
@@ -2572,6 +2587,7 @@ test('manage: deleting the last account requires confirmation and logs out first
   w.chooseUpstream = true
   w.answers = ['Manage configured upstreams', 'Codex main; dir=/fake-home/.config/model-mod/accounts/main; login=ok; models=1', 'Remove', 'Delete directory', 'Confirm deletion']
   expect((await $.command.run(SETUP)).text).toContain('Codex account main removed')
+  expect(w.questions.find(q => q.question.startsWith('Manage Codex account '))?.labels).toEqual(['Back', 'Log out', 'Remove'])
   expect(w.saved).toContainEqual({ key: 'model-mod.codexAccounts', value: '' })
   expect(w.saved).toContainEqual({ key: 'model-mod.codexModels', value: '' })
   expect(w.saved.some(x => x.key === 'model-mod.workerModel')).toBe(false)
@@ -2633,6 +2649,7 @@ test('manage: removing an API leaves Codex configured and does not expose the ke
   w.answers = ['Manage configured upstreams', 'API 127.0.0.1; models=1; key=configured', 'Remove']
   const result = await $.command.run(SETUP)
   expect(result.text).toContain('API upstream removed')
+  expect(w.questions.find(q => q.question === 'Remove this API upstream?')?.labels).toEqual(['Back', 'Remove'])
   expect(JSON.stringify(w.questions) + result.text).not.toContain(KEY)
   expect(w.saved.some(x => x.key === 'model-mod.apiKey')).toBe(false)
   expect(w.saved).toContainEqual({ key: 'model-mod.baseUrl', value: '' })
@@ -2641,7 +2658,7 @@ test('manage: removing an API leaves Codex configured and does not expose the ke
   expect(Object.keys(w.store)).not.toContain('removedApiKey')
   expect(JSON.stringify(w.store)).not.toContain(KEY)
   expect(JSON.stringify(w.store)).not.toContain(digest)
-  w.answers = ['Compatible API server', 'Cancel, set a new key in /plugin first']
+  w.answers = ['Compatible API server', 'Keep (recommended)', 'Cancel, set a new key in /plugin first']
   expect((await $.command.run(SETUP)).text).toContain('set an API key in /plugin')
   expect(w.fetched).toEqual([])
   expect(w.saved.some(x => x.key.endsWith('.codexAccounts'))).toBe(false)
@@ -2671,10 +2688,14 @@ test('options: a retained key without a base URL never enables an API', { option
 test('setup: readding an API confirms the origin and reuses the stored key', { options: { ...OPTIONS, baseUrl: '' } }, async ($, on) => {
   const w = world(on, null, LOCAL, { stdout: '', code: 0 })
   w.models = [LOCAL]
-  w.answers = ['Use stored key', 'Keep (recommended)', 'All (recommended)']
+  w.answers = ['Keep (recommended)', 'Use stored key', 'All (recommended)']
   expect((await $.command.run(SETUP)).text).toContain('1 local models selected')
-  expect(w.questions[0]!.question).toContain(new URL(w.fetched[0]!.url).origin)
-  expect(w.questions[0]!.fetchedCount).toBe(0)
+  expect(w.questions[0]!.question).toContain('Keep the API endpoint')
+  const confirmations = w.questions.filter(q => q.header === 'API key')
+  expect(confirmations).toHaveLength(1)
+  expect(confirmations[0]!.question).toContain(new URL(w.fetched[0]!.url).origin)
+  expect(confirmations[0]!.labels).toEqual(['Cancel, set a new key in /plugin first', 'Use stored key'])
+  expect(confirmations[0]!.fetchedCount).toBe(0)
   expect(new URL(w.fetched[0]!.url).hostname).toBe(new URL(OPTIONS.baseUrl).hostname)
   expect(new URL(w.fetched[0]!.url).pathname).toBe('/v1/models')
   expect(w.fetched[0]!.auth).toBe('Bearer')
@@ -2686,7 +2707,7 @@ for (const [name, answer] of [['cancel', 'Cancel, set a new key in /plugin first
   test(`setup: ${name} of stored-key confirmation changes nothing`, { options: { ...OPTIONS, baseUrl: '' } }, async ($, on) => {
     const w = world(on, null, LOCAL, { stdout: '', code: 0 })
     w.models = [LOCAL]
-    w.answers = answer === undefined ? [] : [answer]
+    w.answers = answer === undefined ? ['Keep (recommended)'] : ['Keep (recommended)', answer]
     expect((await $.command.run(SETUP)).text).toContain('set an API key in /plugin')
     expect(w.fetched).toEqual([])
     expect(w.saved).toEqual([])
@@ -2697,14 +2718,13 @@ for (const [name, answer] of [['cancel', 'Cancel, set a new key in /plugin first
 test('setup: a refused API URL can be replaced only after stored-key confirmation', { options: { ...OPTIONS, baseUrl: 'http://invalid.example?bad=1' } }, async ($, on) => {
   const w = world(on, null, LOCAL, { stdout: '', code: 0 })
   w.models = [LOCAL]
-  w.answers = ['Use stored key', 'Change', 'http://localhost:9999/new', 'Use stored key', 'All (recommended)']
+  w.answers = ['Change', 'http://localhost:9999/new', 'Use stored key', 'All (recommended)']
   expect((await $.command.run(SETUP)).text).toContain('1 local models selected')
-  expect(w.questions[0]!.question).toContain('stored by the client')
-  expect(w.questions[0]!.question).toContain('127.0.0.1')
-  expect(w.questions[1]!.question).toContain('Keep the API endpoint')
-  expect(w.questions[3]!.question).toContain('stored by the client')
-  expect(w.questions[3]!.question).toContain('localhost')
-  expect(w.questions[3]!.fetchedCount).toBe(0)
+  expect(w.questions[0]!.question).toContain('Keep the API endpoint')
+  const confirmations = w.questions.filter(q => q.header === 'API key')
+  expect(confirmations).toHaveLength(1)
+  expect(confirmations[0]!.question).toContain('http://localhost:9999')
+  expect(confirmations[0]!.fetchedCount).toBe(0)
   expect(w.fetched.map(({ url, matchesKey }) => ({ url, matchesKey }))).toEqual([{ url: 'http://localhost:9999/new/v1/models', matchesKey: true }])
 })
 
@@ -2713,7 +2733,7 @@ for (const active of [false, true]) {
     const w = world(on, null, LOCAL, { stdout: '', code: 0 })
     w.models = [LOCAL]
     const target = active ? 'http://localhost:9999' : 'http://127.0.0.1:9999'
-    w.answers = [...(active ? [] : ['Use stored key']), 'Change', target + '/new', 'Cancel, set a new key in /plugin first']
+    w.answers = ['Change', target + '/new', 'Cancel, set a new key in /plugin first']
     expect((await $.command.run(SETUP)).text).toContain('set an API key in /plugin')
     expect(w.questions.at(-1)!.question).toContain(target)
     expect(w.fetched).toEqual([])
@@ -2736,13 +2756,13 @@ test('setup: a same-origin path change does not ask for stored-key confirmation'
 test('setup: reserved API model entry confirms the stored key and rewrites models', { options: { ...OPTIONS, models: 'claude-sonnet-5-5' } }, async ($, on) => {
   const w = world(on, null, LOCAL, { stdout: '', code: 0 })
   w.models = [LOCAL]
-  w.answers = ['Use stored key', 'Keep (recommended)', 'All (recommended)']
+  w.answers = ['Keep (recommended)', 'Use stored key', 'All (recommended)']
   const text = (await $.command.run(SETUP)).text
   expect(text).not.toContain('apiKey is not configured')
   expect(text).toContain('1 local models selected')
-  expect(w.questions[0]!.question).toContain('stored by the client')
-  expect(w.questions[0]!.question).toContain('127.0.0.1')
-  expect(w.questions[0]!.fetchedCount).toBe(0)
+  expect(w.questions[1]!.question).toContain('stored by the client')
+  expect(w.questions[1]!.question).toContain('127.0.0.1')
+  expect(w.questions[1]!.fetchedCount).toBe(0)
   expect(w.saved).toContainEqual({ key: 'model-mod.models', value: '' })
 })
 

@@ -10,9 +10,7 @@ Codex 登入是主要路徑；已有的 Messages 相容 API 伺服器是替代�
 
 ## 先準備好你的上游
 
-你自己的上游需在 `/v1/messages` 提供 Messages 相容的串流 API，並備好 API 金鑰。 CLIProxyAPI 是曾測試過的一例上游。上游若提供 `/v1/models`，setup 可自動探索模型；否則請手動輸入模型 ID。
-
-API 伺服器路徑會把工作階段送往接受 Messages 風格串流請求（`/v1/messages`）並驗證 API 金鑰的伺服器。安裝前：
+你自己的上游需在 `/v1/messages` 提供 Messages 相容的串流 API，並備好 API 金鑰。上游若提供 `/v1/models`，setup 可自動探索模型；否則請手動輸入模型 ID。
 
 1. **使用你的上游。** 可使用相容伺服器；CLIProxyAPI 是曾測試過的一例。model-mod 不會安裝、啟動或設定伺服器。
 2. **確認它正在執行**，且從執行 Claude Code 的機器連得到。下列檢查讀取的是 `/model-mod:setup` 使用的同一份模型清單（請先在 shell 設好金鑰並換成你的位址）；回傳 `200` 表示位址與金鑰可用：
@@ -40,7 +38,7 @@ API 伺服器路徑會把工作階段送往接受 Messages 風格串流請求（
 | `baseUrl` | 你的上游基底網址，不含 `/v1`。僅限 HTTP／HTTPS；含帳密、查詢參數、fragment 的網址，以及 `anthropic.com`、`claude.ai` 主機會被拒絕。 | `http://127.0.0.1:8317` |
 | `apiKey` | API 上游的金鑰（機密）。API 路徑需要此欄位。 | 無 |
 | `models` | 以逗號分隔的模型 ID，mod 只接管這些。空白：上游列出的所有 chat 模型。若已設定有效的 API 金鑰與上游網址，含 `claude` 或 `anthropic` 的模型 ID 會使整份設定（含 Codex 登入）無法載入；若未設定有效的 API 金鑰或未設定上游網址，則忽略此選項，獨立有效的 Codex 登入設定仍會載入。 | 空白 |
-| `fallbackModel` | 訂閱或 Codex 登入額度達上限時切換的模型；不會輪流換帳號，同帳號不可作為備援。空白：不自動切換。客戶端會把這次切換存成新工作階段的預設模型。 | 空白 |
+| `fallbackModel` | 訂閱或 Codex 登入額度達上限時切換的模型；不會輪流換帳號，同帳號不可作為備援。空白：不自動切換。客戶端會把這次切換存成新工作階段的預設模型。 自動備援最多每帳號五分鐘查一次 Codex 額度，額度錯誤時立即查詢；沒有未來的重置時間時不會自動切換。 | 空白 |
 | `workerModel` | `model-mod:local-worker` 代理類型使用的模型。空白：用 fallback 模型；兩者都空白則不提供 worker 代理類型。 | 空白 |
 
 ### Codex 登入選項
@@ -57,7 +55,7 @@ Codex effort 依模型宣告的等級夾值：`max` 取支援的最高等級；�
 
 原生搜尋與 openPage 在 OpenAI 端執行，不受 Claude 權限的網域規則（allowed／blocked domains）限制；model-mod 不做 `allowed_domains` 的安全宣稱。查詢文字會送往 OpenAI。
 
-路徑與命令不得包含 NUL 或換行；單純命令名稱只能包含英文字母、數字、`.`、`_`、`-`。帳號與模型組成 ID `<帳號>/<模型>`，顯示為 `<模型> @ <帳號>`。每個帳號都會搭配每個已設定的模型。API 模型 ID 相同時，Codex 優先。`/model-mod:setup` 會合併並去除重複帳號，但會以選定模型**覆寫整個**適用於所有帳號的 `codexModels` 設定；新增帳號時請重新選取完整所需模型清單。`fallbackModel` 與 `workerModel` 可指向有效的 Codex ID。使用 Codex 登入時，若只有一個已設定帳號擁有該模型，可直接使用模型 ID；若有多個帳號，請指定 `<account>/<model>`。
+路徑與命令不得包含 NUL 或換行；單純命令名稱只能包含英文字母、數字、`.`、`_`、`-`。帳號與模型組成 ID `<帳號>/<模型>`，顯示為 `<模型> @ <帳號> (Codex login)`。兩種上游並存時，API 模型標上 `(API)`。每個帳號都會搭配每個已設定的模型。API 模型 ID 相同時，Codex 優先。`/model-mod:setup` 會合併並去除重複帳號，但會以選定模型**覆寫整個**適用於所有帳號的 `codexModels` 設定；新增帳號時請重新選取完整所需模型清單。`fallbackModel` 與 `workerModel` 可指向有效的 Codex ID。使用 Codex 登入時，若只有一個已設定帳號擁有該模型，可直接使用模型 ID；若有多個帳號，請指定 `<account>/<model>`。
 
 ### 進階選項
 
@@ -97,12 +95,6 @@ Codex effort 依模型宣告的等級夾值：`max` 取支援的最高等級；�
 | `localContext` | 以 Claude Code 的本地估算回答 `/context`。`false`（或 `off`、`0`）則請訂閱端點計算 token。 | `true` |
 | `toolSearch` | 延後載入大型 MCP 工具 schema：`auto`、`on`、`off`。 | `auto` |
 | `toolSearchPercent` | `auto` 模式下，工具 schema 佔模型 context 視窗多少比例（1–90）時開始延後。 | `10` |
-
-`/model-mod:status` 以 `model-mod <version>: picker=active` 開頭（有警告時附警告數），接著依序是 QUOTA、CURRENT PATH 與 DIAGNOSTICS。`rate-limits` 提供各視窗比例、重置時間與 credits；`account-info` 在可取得時提供方案。
-
-每個 Codex 帳號區塊會就各 rate-limit 視窗（通常是 5 小時與每週）顯示用量條、已用百分比與重置時間（相對時間，括號內為本地時間），另有 credits、方案及 `ordinaryUsageAllowed`；取得不到的欄位顯示 unavailable。讀不到的帳號顯示 `無法取得` 與原因，其他帳號不受影響。自動備援最多每帳號五分鐘查一次 Codex 額度，額度錯誤後會立即查詢；沒有可用的未來重置時間時不自動切換。`/model-mod:status` 與 `/model-mod:doctor` 每次執行時都會讀取當前數值。API 上游沒有官方 rateLimits，不適用此機制。額度用完不會自動輪流換帳號，可設定不同上游或帳號的 `fallbackModel`。
-
-`codexServiceTier` 可設 `default`（預設）或 `priority`；非法值視為 `default`。`priority` 需要 Codex 方案支援，可能較快回應但較快耗用額度；實際層級與計費是否生效未驗證。
 
 ### 進階：外部設定檔
 

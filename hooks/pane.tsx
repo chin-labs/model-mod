@@ -69,7 +69,7 @@ export async function openPane($: EngineInterface, input: { local: readonly stri
 const CHOICE = 'model-mod-setup'
 const MENU = atom({ plugin: 'model-mod', key: 'setupMenu' } as const, { busy: true } as SetupMenu, { shape: 'setup-menu-1' })
 const BUSY: SetupMenu = { busy: true }
-type Choice = { question: string; options: readonly string[]; initial?: string }
+type Choice = { question: string; options: readonly string[] }
 type ChoiceResult = { picked: string } | 'closed' | 'fallback'
 let awaiting: ((result: ChoiceResult) => void) | undefined
 let seated = false
@@ -149,7 +149,7 @@ export function menuInPane($: EngineInterface, choice: Choice, onSeated: () => v
           onSeated()
         } else {
           // Rows drawn after the pane opened do not take the focus by themselves.
-          const key = 'c:' + (choice.initial ?? choice.options[0])
+          const key = 'c:' + choice.options[0]
           $.clock.after(40, () => { void $.ui.focus({ requestId: CHOICE, key }).catch(() => {}) })
         }
       } catch {
@@ -190,7 +190,7 @@ export function registerPane(on: Parameters<Register>[0]): void {
       {focused
         ? <Text dimColor>↑↓ move · Enter select · Esc close</Text>
         : <Text color="yellow">Keyboard not captured: press Ctrl+X, then Tab</Text>}
-      {state.options.map(label => <Button key={'c:' + label} plain autoFocus={label === (state.initial ?? state.options[0]) ? true : undefined}
+      {state.options.map(label => <Button key={'c:' + label} plain autoFocus={label === state.options[0] ? true : undefined}
         onPress={() => {
           const waiting = awaiting
           if (!waiting) return

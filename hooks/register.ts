@@ -107,12 +107,12 @@ async function askPaged($: EngineInterface, question: string, options: readonly 
 }
 
 // One of `options`, nothing else: text typed under Other is asked again instead of ending the setup.
-async function pick($: EngineInterface, question: string, options: readonly string[], opts: { header?: string; initial?: string } = {}): Promise<string> {
+async function pick($: EngineInterface, question: string, options: readonly string[], opts: { header?: string } = {}): Promise<string> {
   await ensureOpen($)
   const flow = setupFlow
   if (flow?.pane && options.length <= PANE_MAX_OPTIONS) {
     // After a dialog the pane was closed; opening it again from the flow is usually not seated, and then dialogs stay.
-    const result = await menuInPane($, { question, options, initial: opts.initial }, flow.detach)
+    const result = await menuInPane($, { question, options }, flow.detach)
     if (result === 'closed') throw new Cancelled()
     if (result !== 'fallback') return result.picked
     flow.pane = false
@@ -167,7 +167,7 @@ async function chooseModels($: EngineInterface, ids: string[], notes: string[], 
 const storedKeyCancelled = 'model-mod: set an API key in /plugin → model-mod configure, then run /model-mod:setup again; nothing changed.'
 async function confirmStoredKey($: EngineInterface, baseUrl: string): Promise<boolean> {
   try {
-    return await pick($, `Send the API key stored by the client to ${new URL(baseUrl).origin}?`, ['Use stored key', 'Cancel, set a new key in /plugin first'], { header: 'API key', initial: 'Cancel, set a new key in /plugin first' }) === 'Use stored key'
+    return await pick($, `Send the API key stored by the client to ${new URL(baseUrl).origin}?`, ['Cancel, set a new key in /plugin first', 'Use stored key'], { header: 'API key' }) === 'Use stored key'
   } catch { return false }
 }
 
@@ -176,9 +176,8 @@ async function confirmStoredKey($: EngineInterface, baseUrl: string): Promise<bo
 const settingStep = (row: { key: string; value?: unknown }, value: string, texts: { denied: string; failed: string; rollbackFailed: string }) =>
   ({ key: row.key, value, previous: typeof row.value === 'string' ? row.value : '', ...texts })
 
-async function configurePicker($: EngineInterface, c: { baseUrl: string; key?: string; models: string[]; explicitModels?: boolean; codex?: Map<string, CodexAccount> }, interactive: boolean, status: string, confirmedOrigin?: string): Promise<string> {
+async function configurePicker($: EngineInterface, c: { baseUrl: string; key?: string; models: string[]; explicitModels?: boolean; codex?: Map<string, CodexAccount> }, activeOrigin?: string): Promise<string> {
   if (!c.key) return 'model-mod: apiKey is not configured. Open /plugin → model-mod configure, set the upstream API key there, then run /model-mod:setup.'
-  if (!interactive) return 'model-mod setup is interactive. ' + status
   try {
     let baseUrl = c.baseUrl
     const choice = await pick($, `Keep the API endpoint ${baseUrl}?`, ['Keep (recommended)', 'Change'], { header: 'Endpoint' })
@@ -188,7 +187,7 @@ async function configurePicker($: EngineInterface, c: { baseUrl: string; key?: s
       if (input !== 'Keep current endpoint') baseUrl = input
     }
     try { baseUrl = endpoint(baseUrl) } catch { return 'model-mod: refused upstream URL; nothing changed.' }
-    if (confirmedOrigin && new URL(baseUrl).origin !== confirmedOrigin && !await confirmStoredKey($, baseUrl)) return storedKeyCancelled
+    if (new URL(baseUrl).origin !== activeOrigin && !await confirmStoredKey($, baseUrl)) return storedKeyCancelled
     const notes: string[] = []
     let capped = false
     const offered = (ids: string[]): string[] => {
@@ -422,6 +421,10 @@ const isOff = (v: unknown) => v === false || v === 0 || (typeof v === 'string' &
 // The configuration the plugin's `userConfig` fields give (set through `claude plugin install --config`, `claude plugin
 // configure` or the configuration dialog), plus advanced fields from the settings file. Returns an object for a valid
 // API key or Codex login; null means an unusable key without a valid Codex login, and undefined means no configuration.
+function validApiKey(key: unknown): key is string {
+  return typeof key === 'string' && key.length <= 512 && /^[\x21\x23-\x5b\x5d-\x7e]+$/.test(key)
+}
+
 function optionsCandidate(o: PluginOptions): Record<string, unknown> | undefined | null {
   const text = (name: string) => typeof o[name] === 'string' ? (o[name] as string).trim() : ''
   const toggle = (name: string) => typeof o[name] === 'boolean' || typeof o[name] === 'number' ? String(o[name]).trim().toLowerCase() : text(name).toLowerCase()
@@ -437,11 +440,12 @@ function optionsCandidate(o: PluginOptions): Record<string, unknown> | undefined
     accounts.every(s => /^[a-z0-9][a-z0-9-]{0,31}$/.test(s)) &&
     codexModels.every(s => /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(s) && !/claude|anthropic/i.test(s)) &&
     (!dir || (/^(?:\/|[A-Za-z]:[\\/])/.test(dir) && pathOrCommand(dir))) && pathOrCommand(bin) && pathOrCommand(python)
-  const hasKey = !!baseUrl && key !== undefined && key !== null && key !== ''
+  const hasKey = key !== undefined && key !== null && key !== ''
   // A rejected API key cannot disable an independently configured Codex upstream.
-  const validKey = !!baseUrl && typeof key === 'string' && key.length <= 512 && /^[\x21\x23-\x5b\x5d-\x7e]+$/.test(key)
+  const validKey = validApiKey(key)
+  const apiEnabled = !!baseUrl && validKey
   if (hasKey && !validKey && !codexValid) return null
-  if (!validKey && !codexValid) return undefined
+  if (!apiEnabled && !codexValid) return undefined
   const number = (name: string, fallback: number) => typeof o[name] === 'number' && Number.isFinite(o[name]) ? o[name] as number : fallback
   // maxTokens, contextWindow and fallbackPercent are edited by hand in the settings file, where "80" is easy to write: a quoted
   // decimal number counts as that number. Any other string is ignored, as before.
@@ -454,8 +458,8 @@ function optionsCandidate(o: PluginOptions): Record<string, unknown> | undefined
   const window = quoted('contextWindow')
   const validWindow = Number.isInteger(window) && window! >= 32_000 && window! <= 4_000_000 ? window : undefined
   const side = text('sideModel'), image = text('imageModel')
-  return { baseUrl: validKey ? baseUrl : DEFAULT_BASE_URL, key: validKey ? key : undefined, apiInvalid: hasKey && !validKey, accounts: codexValid ? accounts : [], codexModels: codexValid ? codexModels : [],
-    accountsDir: dir || undefined, codexBin: bin, pythonBin: python, models: validKey ? text('models').split(/[\s,]+/).filter(Boolean) : [], maxTokens: validMaxTokens ?? 32_000,
+  return { baseUrl: apiEnabled ? baseUrl : DEFAULT_BASE_URL, key: apiEnabled ? key : undefined, apiInvalid: hasKey && !validKey, accounts: codexValid ? accounts : [], codexModels: codexValid ? codexModels : [],
+    accountsDir: dir || undefined, codexBin: bin, pythonBin: python, models: apiEnabled ? text('models').split(/[\s,]+/).filter(Boolean) : [], maxTokens: validMaxTokens ?? 32_000,
     effortMode: text('effortMode') === 'none' ? 'none' : 'suffix', imageModel: image.toLowerCase() !== 'none' ? image || undefined : undefined, imageAuto: image === '',
     defaultWindow: validWindow ?? 272_000, contextWindowExplicit: validWindow !== undefined, sideModel: side === 'none' ? undefined : side || 'claude-haiku-5-5',
     keepThinking: !isOff(o.keepThinking), localTitle: !isOff(o.localTitle), localContext: !isOff(o.localContext),
@@ -1286,10 +1290,18 @@ export function loopbackHost(hostname: string): boolean {
   return mapped !== null && parseInt(mapped[1]!, 16) >>> 8 === 127
 }
 
+const invalidApiKeyHint = 'Invalid apiKey. Enter the raw API key without spaces or an authorization prefix in /plugin → model-mod configure.'
+
 async function configHint($: EngineInterface): Promise<string> {
   const candidate = optionsCandidate(pluginOptions)
-  if (candidate && Array.isArray(candidate.models) && candidate.models.some(m => typeof m === 'string' && /claude|anthropic/i.test(m))) {
-    try { endpoint(String(candidate.baseUrl)); return 'models contains a reserved name (claude/anthropic): remove it in /plugin → model-mod configure.' } catch { /* refused URL */ }
+  if (candidate === null || candidate?.apiInvalid) return invalidApiKeyHint
+  if (candidate?.key) {
+    try { endpoint(String(candidate.baseUrl)) } catch {
+      return 'baseUrl is refused. Set an allowed upstream URL starting with http:// or https:// in /plugin → model-mod configure.'
+    }
+    if (Array.isArray(candidate.models) && candidate.models.some(m => typeof m === 'string' && /claude|anthropic/i.test(m))) {
+      return 'models contains a reserved name (claude/anthropic): remove it in /plugin → model-mod configure.'
+    }
   }
   return candidate === undefined && await $.env.get('MODEL_MOD_CONFIG')
     ? 'Check the JSON file named by MODEL_MOD_CONFIG (baseUrl, headerFile, models and maxTokens), then reload the plugin.'
@@ -1609,7 +1621,7 @@ async function manageUpstreams($: EngineInterface, c: Config): Promise<string> {
   const chosen = entries.find(entry => entry.label === answer)
   if (!chosen) return 'model-mod: no changes.'
   if (!chosen.item) {
-    if (await pick($, 'Remove this API upstream?', ['Remove', 'Back'], { header: 'Upstreams', initial: 'Back' }) !== 'Remove') return 'model-mod: no changes.'
+    if (await pick($, 'Remove this API upstream?', ['Back', 'Remove'], { header: 'Upstreams' }) !== 'Remove') return 'model-mod: no changes.'
     if (c.source === 'file') return 'model-mod: API uses a configuration file; remove it from that file manually.'
     const removed = c.models.filter(id => !c.codex?.has(id))
     const changes: Record<string, string> = { baseUrl: '', models: '' }
@@ -1620,7 +1632,7 @@ async function manageUpstreams($: EngineInterface, c: Config): Promise<string> {
     return (await removeSettings($, changes, removed, `model-mod: API upstream removed and disabled. The key remains in the client's secure storage; model-mod cannot clear it. When readding it, setup confirms the destination before sending the stored key.${cleared.length ? ' Cleared: ' + cleared.join(', ') + '.' : ''}${file ? ' A configuration file is also configured; edit it separately if needed.' : ''}`)).text
   }
   const item = chosen.item
-  const action = await pick($, `Manage Codex account ${item.account}?`, ['Log out', 'Remove', 'Back'], { header: 'Upstreams', initial: 'Back' })
+  const action = await pick($, `Manage Codex account ${item.account}?`, ['Back', 'Log out', 'Remove'], { header: 'Upstreams' })
   if (action === 'Back') return 'model-mod: no changes.'
   const root = c.accountsDir!
   const pathArgs = (command: string) => [...helperArgs($, c, command, item.directory), '--accounts-dir', root, '--account', item.account]
@@ -1840,21 +1852,14 @@ async function admin($: EngineInterface, e: { origin: { kind: string }; presenta
       const choice = await pick($, `Choose an upstream.${configured ? ' ' + configured + '.' : ''}`, choices, { header: 'Upstream' })
       if (choice === 'Manage configured upstreams' && c) return { text: await manageUpstreams($, c) }
       if (choice === 'Codex login (recommended)') return { text: await setupCodex($, c) }
-      const storedUrl = typeof pluginOptions.baseUrl === 'string' ? pluginOptions.baseUrl.trim() : ''
-      let refusedUrl = false
-      if (!c && storedUrl) {
-        try { endpoint(storedUrl) } catch { refusedUrl = true }
+      if (c?.key) return { text: await configurePicker($, c, new URL(c.baseUrl).origin) }
+      const key = pluginOptions.apiKey
+      if (key !== undefined && key !== null && key !== '' && !validApiKey(key)) return { text: invalidApiKeyHint }
+      let baseUrl = DEFAULT_BASE_URL
+      if (typeof pluginOptions.baseUrl === 'string') {
+        try { baseUrl = endpoint(pluginOptions.baseUrl) } catch { /* Offer the default as an editable starting point. */ }
       }
-      if ((!c || !storedUrl) && pluginOptions.apiKey) {
-        const candidate = optionsCandidate({ ...pluginOptions, baseUrl: !storedUrl || refusedUrl ? DEFAULT_BASE_URL : storedUrl })
-        if (candidate?.key) {
-          const baseUrl = candidate.baseUrl as string
-          if (!await confirmStoredKey($, baseUrl)) return { text: storedKeyCancelled }
-          return { text: await configurePicker($, { baseUrl, key: candidate.key as string, models: [], codex: c?.codex }, interactive, status, new URL(baseUrl).origin) }
-        }
-        if (!storedUrl) return { text: 'model-mod: configure a valid API key in /plugin before setup.' }
-      }
-      return { text: await configurePicker($, c ?? { baseUrl: storedUrl || DEFAULT_BASE_URL, models: [] }, interactive, status, c?.key ? new URL(c.baseUrl).origin : undefined) }
+      return { text: await configurePicker($, { baseUrl, key: validApiKey(key) ? key : undefined, models: [], codex: c?.codex }) }
     } catch { return { text: 'model-mod: setup cancelled, nothing changed' } }
   }
   if (arg === 'doctor') return { text: await doctorReport($, c, e.presentation?.columns) }

@@ -35,7 +35,7 @@ claude plugin validate .
 claude plugin test .
 ```
 
-原始碼匯入 Claude Code 提供的模組，因此型別檢查與測試需要支援 mod 的 Claude Code。測試使用假憑證。要試用工作副本，以 `--plugin-dir .` 啟動 Claude Code。不要散布 Claude Code 產生的 API 宣告或任何憑證。
+原始碼匯入 Claude Code 提供的模組，因此型別檢查與測試需要支援插件 hooks 的 Claude Code。測試使用假憑證。要試用工作副本，以 `--plugin-dir .` 啟動 Claude Code。不要散布 Claude Code 產生的 API 宣告或任何憑證。
 
 ## 問題回報與安全
 

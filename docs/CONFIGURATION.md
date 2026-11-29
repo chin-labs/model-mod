@@ -10,9 +10,7 @@ Choose **Manage configured upstreams** in setup to log out or remove a Codex acc
 
 ## Set up your upstream first
 
-Your own upstream must offer a Messages-compatible streaming API at `/v1/messages`, and you need its API key. CLIProxyAPI is one tested example. A `/v1/models` list lets setup discover models; without it you enter model IDs by hand.
-
-For the API-server path, model-mod sends a session to a server that accepts Messages-style streaming requests at `/v1/messages` and checks an API key. Before you install:
+Your own upstream must offer a Messages-compatible streaming API at `/v1/messages`, and you need its API key. A `/v1/models` list lets setup discover models; without it you enter model IDs by hand.
 
 1. **Use your upstream.** Any compatible server may be used; CLIProxyAPI is one tested example. model-mod does not install, start or configure it.
 2. **Make sure it is running** and reachable from the machine where you run Claude Code. This check reads the same model list that `/model-mod:setup` uses (replace the address and set the key in your shell first); `200` means the address and key work:
@@ -40,7 +38,7 @@ The mod activates with either a valid `apiKey` or a valid combination of `codexA
 | `baseUrl` | Base URL of your upstream, without `/v1`. HTTP or HTTPS only; URLs with credentials, queries or fragments, and `anthropic.com` or `claude.ai` hosts, are refused. | `http://127.0.0.1:8317` |
 | `apiKey` | Your API upstream's key (secret). Required for the API path. | none |
 | `models` | Comma-separated model IDs the mod answers for. Empty: every chat model the upstream lists. With a valid API key and upstream URL, an ID containing `claude` or `anthropic` prevents the entire configuration from loading, including Codex login; without a valid API key or a configured upstream URL, this option is ignored and an independently valid Codex login configuration still loads. | empty |
-| `fallbackModel` | Model to switch to when a subscription or Codex login quota is reached; no account rotation, and the same account cannot be the fallback. Empty: off. The client saves the switch as its default model for new sessions. | empty |
+| `fallbackModel` | Model to switch to when a subscription or Codex login quota is reached; no account rotation, and the same account cannot be the fallback. Empty: off. The client saves the switch as its default model for new sessions. Automatic fallback checks Codex quota at most once per account every five minutes, or immediately after a quota error; it does not switch without a future reset time. | empty |
 | `workerModel` | Model for the `model-mod:local-worker` agent type. Empty: the fallback model; if both are empty there is no worker type. | empty |
 
 ### Codex login options
@@ -57,7 +55,7 @@ Codex effort is clamped to levels declared by the model: `max` selects the highe
 
 Native search and openPage run at OpenAI and are not constrained by Claude permission domain rules (allowed or blocked domains); model-mod makes no `allowed_domains` security claim. Queries are sent to OpenAI.
 
-Paths and commands cannot contain NUL or newline; a command name may contain only letters, digits, `.`, `_` and `-`. An account and a model form ID `<account>/<model>`, displayed as `<model> @ <account>`. Every account is paired with every configured model. When an API model has the same ID, Codex takes precedence. `/model-mod:setup` merges and deduplicates accounts but **replaces the entire** `codexModels` setting with the selected models for all accounts; reselect the complete desired model set when adding an account. `fallbackModel` and `workerModel` may refer to a valid Codex ID. With Codex login, a bare model ID is accepted when exactly one configured account has that model; with several accounts, give `<account>/<model>`.
+Paths and commands cannot contain NUL or newline; a command name may contain only letters, digits, `.`, `_` and `-`. An account and a model form ID `<account>/<model>`, displayed as `<model> @ <account> (Codex login)`. When both upstream types are configured, API models are labeled `(API)`. Every account is paired with every configured model. When an API model has the same ID, Codex takes precedence. `/model-mod:setup` merges and deduplicates accounts but **replaces the entire** `codexModels` setting with the selected models for all accounts; reselect the complete desired model set when adding an account. `fallbackModel` and `workerModel` may refer to a valid Codex ID. With Codex login, a bare model ID is accepted when exactly one configured account has that model; with several accounts, give `<account>/<model>`.
 
 ### Advanced options
 
@@ -97,12 +95,6 @@ Numbers are written as JSON numbers. For `maxTokens`, `contextWindow` and `fallb
 | `localContext` | Answers `/context` with Claude Code's local estimate. `false` (or `off`, `0`) asks the subscription endpoint to count tokens. | `true` |
 | `toolSearch` | Defers large MCP tool schemas: `auto`, `on` or `off`. | `auto` |
 | `toolSearchPercent` | Share of the model's context window (1–90) at which `auto` starts deferring. | `10` |
-
-`/model-mod:status` begins `model-mod <version>: picker=active` (with the warning count when there are warnings) and continues with QUOTA, CURRENT PATH and DIAGNOSTICS. `rate-limits` supplies window percentages, reset times and credits; `account-info` supplies the plan when available.
-
-Each Codex account block shows, for each rate-limit window (normally 5-hour and weekly), a bar with the percent used and the reset time, relative with the local time in brackets, plus credits, plan and `ordinaryUsageAllowed`; unavailable fields are marked unavailable. An account that cannot be read shows `無法取得` with the reason and the other accounts stay. Automatic fallback checks Codex quota at most once per account every five minutes, or immediately after a quota error; no automatic switch occurs without a future reset time. `/model-mod:status` and `/model-mod:doctor` read current values each time they run. API upstreams have no official rateLimits and are not covered. Accounts are not rotated automatically; configure a `fallbackModel` on another upstream or account.
-
-`codexServiceTier` is `default` (the default) or `priority`; invalid values use `default`. `priority` requires a supported Codex plan and may respond faster while consuming quota faster; actual tier and billing are unverified.
 
 ### Advanced: external configuration file
 

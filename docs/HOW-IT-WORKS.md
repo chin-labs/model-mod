@@ -35,7 +35,7 @@ claude plugin validate .
 claude plugin test .
 ```
 
-The source imports a module provided by Claude Code, so type-checking and tests need Claude Code with mod support. Tests use fake credentials. To try a working copy, start Claude Code with `--plugin-dir .`. Do not redistribute Claude Code's generated API declarations or any credentials.
+The source imports a module provided by Claude Code, so type-checking and tests need Claude Code with plugin hooks. Tests use fake credentials. To try a working copy, start Claude Code with `--plugin-dir .`. Do not redistribute Claude Code's generated API declarations or any credentials.
 
 ## Issues and security
 
