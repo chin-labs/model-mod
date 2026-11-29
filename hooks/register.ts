@@ -440,7 +440,7 @@ function optionsCandidate(o: PluginOptions): Record<string, unknown> | undefined
     accounts.every(s => /^[a-z0-9][a-z0-9-]{0,31}$/.test(s)) &&
     codexModels.every(s => /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(s) && !/claude|anthropic/i.test(s)) &&
     (!dir || (/^(?:\/|[A-Za-z]:[\\/])/.test(dir) && pathOrCommand(dir))) && pathOrCommand(bin) && pathOrCommand(python)
-  const hasKey = key !== undefined && key !== null && key !== ''
+  const hasKey = !!baseUrl && key !== undefined && key !== null && key !== ''
   // A rejected API key cannot disable an independently configured Codex upstream.
   const validKey = validApiKey(key)
   const apiEnabled = !!baseUrl && validKey

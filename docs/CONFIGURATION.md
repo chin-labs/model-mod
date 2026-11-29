@@ -38,7 +38,7 @@ The mod activates with either a valid `apiKey` or a valid combination of `codexA
 | `baseUrl` | Base URL of your upstream, without `/v1`. HTTP or HTTPS only; URLs with credentials, queries or fragments, and `anthropic.com` or `claude.ai` hosts, are refused. | `http://127.0.0.1:8317` |
 | `apiKey` | Your API upstream's key (secret). Required for the API path. | none |
 | `models` | Comma-separated model IDs the mod answers for. Empty: every chat model the upstream lists. With a valid API key and upstream URL, an ID containing `claude` or `anthropic` prevents the entire configuration from loading, including Codex login; without a valid API key or a configured upstream URL, this option is ignored and an independently valid Codex login configuration still loads. | empty |
-| `fallbackModel` | Model to switch to when a subscription or Codex login quota is reached; no account rotation, and the same account cannot be the fallback. Empty: off. The client saves the switch as its default model for new sessions. Automatic fallback checks Codex quota at most once per account every five minutes, or immediately after a quota error; it does not switch without a future reset time. | empty |
+| `fallbackModel` | Model to switch to when a subscription or Codex login quota is reached; no account rotation, and the same account cannot be the fallback. Empty: off. The client saves the switch as its default model for new sessions. Automatic fallback checks Codex quota at most once per account every five minutes, or immediately after a quota error; it does not switch without a future reset time. `/model-mod:status` and `/model-mod:doctor` read current quota values each time they run. | empty |
 | `workerModel` | Model for the `model-mod:local-worker` agent type. Empty: the fallback model; if both are empty there is no worker type. | empty |
 
 ### Codex login options
@@ -85,7 +85,7 @@ Numbers are written as JSON numbers. For `maxTokens`, `contextWindow` and `fallb
 | `codexAccountsDir` | Absolute directory; each account has a separate subdirectory. | `~/.config/model-mod/accounts`, or `%APPDATA%\model-mod\accounts` on Windows (unverified) |
 | `pythonBin` | Executable name or absolute path. On Windows use `python` (unverified). | `python3` |
 | `codexThreadReuse` | `on`, `true`, `1` or `off`, `false`, `0` (case-insensitive for text); invalid values use `on` and appear in status. Off uses ephemeral threads and does not access the parent registry; see [privacy and cleanup](LIMITATIONS.md#parent-thread-privacy-and-cleanup). | `on` |
-| `codexServiceTier` | `default` or `priority`; actual service tier and billing are unverified. | `default` |
+| `codexServiceTier` | `default` or `priority`; invalid values use `default`. `priority` requires a supported Codex plan and may respond faster while consuming quota faster. Actual service tier and billing are unverified. | `default` |
 | `codexWebSearch` | `on`, `true`, `1` or `off`, `false`, `0` (case-insensitive for text); invalid values use `on` and appear in status. Search is disabled when WebSearch is absent from the session tool list. | `on` |
 | `maxTokens` | Sent as `max_tokens`. A value that is not a positive whole number (`0`, a negative number or a fraction) is ignored and the default is used. | `32000` |
 | `effortMode` | API path only: `suffix` sends `model(level)` for the effort level in use; `none` sends the plain model ID, for an upstream that rejects the suffix. | `suffix` |

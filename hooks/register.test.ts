@@ -761,6 +761,7 @@ test('setup, status and doctor: invalid key without another upstream is explaine
     expect(text.replace(/\s+/g, ' ')).toContain(command === 'model-mod:doctor'
       ? 'The apiKey option holds characters that cannot be used.'
       : 'Invalid apiKey. Enter the raw API key without spaces or an authorization prefix')
+    if (command === 'model-mod:doctor') expect(text.replace(/\s+/g, ' ')).toContain('Re-enter the key in /plugin → model-mod configure.')
     expect(text).not.toContain('bad key')
   }
   expect(w.fetched).toEqual([])
@@ -2460,6 +2461,21 @@ test('Codex login: at most four helpers run concurrently', { options: CODEX_OPTI
   await fifth
   expect(w.spawned.length).toBe(5)
   for (const stream of streams.slice(1)) await stream.return(undefined as never)
+})
+
+test('Codex login: a disabled API does not warn about its retained key', { options: { ...CODEX_OPTIONS, baseUrl: '', apiKey: 'bad key' } }, async ($, on) => {
+  const notes = quotaLine(on)
+  const w = world(on, null, CODEX_MODEL, { stdout: '', code: 0 }, () => ({ exitCode: 0, stdout: '{}' }))
+  await $.session.start({ cwd: '/work' } as never)
+  expect(notes.statuses.join(' ')).not.toMatch(/apiKey/i)
+  const status = await $.command.run({ ...SETUP, command: 'model-mod:status' })
+  expect(status.text).toContain('picker=active')
+  expect(status.text).not.toContain('invalid apiKey')
+  const doctor = await $.command.run({ ...SETUP, command: 'model-mod:doctor' })
+  expect(doctor.text).toContain('Plugin active and configuration loaded')
+  expect(doctor.text).not.toContain('API configuration')
+  expect((await $.command.run(SETUP)).text).toContain('Invalid apiKey.')
+  expect(w.fetched).toEqual([])
 })
 
 test('Codex login: status and setup preserve the separate upstream', { options: { ...CODEX_OPTIONS, apiKey: 'bad key' } }, async ($, on) => {

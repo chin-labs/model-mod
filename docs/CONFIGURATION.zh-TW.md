@@ -38,7 +38,7 @@ Codex 登入是主要路徑；已有的 Messages 相容 API 伺服器是替代�
 | `baseUrl` | 你的上游基底網址，不含 `/v1`。僅限 HTTP／HTTPS；含帳密、查詢參數、fragment 的網址，以及 `anthropic.com`、`claude.ai` 主機會被拒絕。 | `http://127.0.0.1:8317` |
 | `apiKey` | API 上游的金鑰（機密）。API 路徑需要此欄位。 | 無 |
 | `models` | 以逗號分隔的模型 ID，mod 只接管這些。空白：上游列出的所有 chat 模型。若已設定有效的 API 金鑰與上游網址，含 `claude` 或 `anthropic` 的模型 ID 會使整份設定（含 Codex 登入）無法載入；若未設定有效的 API 金鑰或未設定上游網址，則忽略此選項，獨立有效的 Codex 登入設定仍會載入。 | 空白 |
-| `fallbackModel` | 訂閱或 Codex 登入額度達上限時切換的模型；不會輪流換帳號，同帳號不可作為備援。空白：不自動切換。客戶端會把這次切換存成新工作階段的預設模型。 自動備援最多每帳號五分鐘查一次 Codex 額度，額度錯誤時立即查詢；沒有未來的重置時間時不會自動切換。 | 空白 |
+| `fallbackModel` | 訂閱或 Codex 登入額度達上限時切換的模型；不會輪流換帳號，同帳號不可作為備援。空白：不自動切換。客戶端會把這次切換存成新工作階段的預設模型。自動備援最多每帳號五分鐘查一次 Codex 額度，額度錯誤時立即查詢；沒有未來的重置時間時不會自動切換。`/model-mod:status` 與 `/model-mod:doctor` 每次執行時都會讀取當下的額度數值。 | 空白 |
 | `workerModel` | `model-mod:local-worker` 代理類型使用的模型。空白：用 fallback 模型；兩者都空白則不提供 worker 代理類型。 | 空白 |
 
 ### Codex 登入選項
@@ -85,7 +85,7 @@ Codex effort 依模型宣告的等級夾值：`max` 取支援的最高等級；�
 | `codexAccountsDir` | 絕對目錄；每個帳號使用獨立子目錄。 | `~/.config/model-mod/accounts`，Windows 為 `%APPDATA%\model-mod\accounts`（未驗證） |
 | `pythonBin` | 執行檔名稱或絕對路徑。Windows 請設為 `python`（未驗證）。 | `python3` |
 | `codexThreadReuse` | `on`、`true`、`1` 或 `off`、`false`、`0`（文字不分大小寫）；無效值視為 `on` 並顯示於 status。關閉時使用 ephemeral thread，不存取父 thread 登錄；見[隱私與清理](LIMITATIONS.zh-TW.md#父-thread-隱私與清理)。 | `on` |
-| `codexServiceTier` | `default` 或 `priority`；實際服務層級與計費尚未驗證。 | `default` |
+| `codexServiceTier` | `default` 或 `priority`；無效值視為 `default`。`priority` 需要 Codex 方案支援，可能較快回應但也較快耗用額度。實際服務層級與計費尚未驗證。 | `default` |
 | `codexWebSearch` | `on`、`true`、`1` 或 `off`、`false`、`0`（文字不分大小寫）；無效值視為 `on` 並顯示於 status。工作階段工具清單沒有 WebSearch 時會停用搜尋。 | `on` |
 | `maxTokens` | 以 `max_tokens` 送出。若不是正整數（`0`、負數或小數）會被忽略並使用預設值。 | `32000` |
 | `effortMode` | 僅適用 API 路徑：`suffix` 依目前 effort 等級送出 `model(level)`；`none` 送純模型 ID，適用於拒絕後綴的上游。 | `suffix` |
