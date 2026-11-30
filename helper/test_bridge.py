@@ -716,6 +716,11 @@ class Contract(unittest.TestCase):
             self.assertFalse(any(row.get('method') == 'model/list' for row in requests))
             self.assertEqual(next(row for row in requests if row.get('method') == 'turn/start')['params']['effort'], 'high')
             self.assertEqual(json.loads(run('models').stdout), {'models': [{'id': 'gpt-6.1-terra'}]})
+            second_model = {'id': 'gpt-6.1-sol', 'displayName': 'Sol'}
+            config.write_text(json.dumps({'log': str(log), 'rate_limits': limits, 'model_pages': [
+                {'data': [model], 'nextCursor': 'page-2'}, {'data': [second_model]},
+            ]}))
+            self.assertEqual(json.loads(run('models').stdout), {'models': [{'id': model['id']}, {'id': second_model['id']}]})
             result = json.loads(run('rate-limits').stdout)
             self.assertEqual(result['primary'], {'remainingPercent': 62, 'resetsAt': 123, 'windowDurationMins': 300})
             self.assertEqual(result['credits']['balance'], '5')
