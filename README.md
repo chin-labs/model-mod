@@ -34,7 +34,7 @@ If `/model-mod:setup` does not respond or reports that hooks are not loaded, run
 /model-mod:model
 ```
 
-After selecting a model, Claude Code saves it as the default for new sessions in every project, sending conversations to your Codex login or your own API until you run `/model sonnet` or select another subscription model. The client may print “doesn’t recognize the model, assuming a 200k window”; see [Unrecognized model warning](docs/LIMITATIONS.md#unrecognized-model-warning).
+After selecting a model, Claude Code saves it as the default for new sessions in every project, sending conversations to your Codex login or your own API until you run `/model sonnet` or select another subscription model. Claude Code may not recognize the model ID, but model-mod sets the context window; see [Unrecognized model warning](docs/LIMITATIONS.md#unrecognized-model-warning).
 
 Choose **Codex login**, choose a local label for the login (default `main`; any valid name works) and, if prompted, open the displayed link, enter the one-time code and select **Continue (after logging in)**. Choose models. Setup creates the account directory and writes the account and model settings; `/plugin configure` is not needed for this path. The code expires after about 15 minutes. See [Troubleshooting](docs/TROUBLESHOOTING.md) for manual login.
 

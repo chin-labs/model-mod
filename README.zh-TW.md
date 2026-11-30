@@ -34,7 +34,7 @@ Codex 登入是主要路徑。先安裝 Python 3.9 以上版本與官方 `codex`
 /model-mod:model
 ```
 
-選擇模型後，Claude Code 會將它儲存為所有專案中新工作階段的預設模型，持續把對話送到你的 Codex 登入或你自己的 API，直到執行 `/model sonnet` 或選擇其他訂閱模型。客戶端可能顯示「doesn’t recognize the model, assuming a 200k window」；見[無法辨識模型警告](docs/LIMITATIONS.zh-TW.md#未識別的模型警告)。
+選擇模型後，Claude Code 會將它儲存為所有專案中新工作階段的預設模型，持續把對話送到你的 Codex 登入或你自己的 API，直到執行 `/model sonnet` 或選擇其他訂閱模型。Claude Code 可能無法辨識模型 ID，但 model-mod 會設定 context 視窗；見[無法辨識模型警告](docs/LIMITATIONS.zh-TW.md#未識別的模型警告)。
 
 選擇 **Codex login** 並為登入選擇本機標籤（預設 `main`；任何有效名稱皆可）；若系統要求登入，開啟顯示的網址、輸入一次性代碼，再選 **Continue (after logging in)**。選擇模型。setup 會建立帳號目錄並寫入帳號與模型設定；此路徑不需要 `/plugin configure`。代碼約 15 分鐘後失效；手動登入方式見[疑難排解](docs/TROUBLESHOOTING.zh-TW.md)。
 

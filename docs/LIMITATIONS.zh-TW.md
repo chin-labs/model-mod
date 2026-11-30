@@ -30,7 +30,7 @@ Marketplace 安裝已用本機 clone 與使用標準 HTTP 協定的 Git 伺服�
 
 ## 未識別的模型警告
 
-啟動時 Claude Code 可能警告非 Claude 模型 ID 未獲識別，並假設 context 為 200k。這是客戶端行為，model-mod 無法消除。選取模型後，model-mod 會套用自己的 context 視窗；Codex 使用模型目錄的有效視窗，讀不到時退回 128,000 token。
+啟動時 Claude Code 可能警告非 Claude 模型 ID 未獲識別。這是客戶端行為，model-mod 無法消除。選取模型後，model-mod 會套用自己的 context 視窗；Codex 使用模型目錄的有效視窗，讀不到時退回 128,000 token。
 
 ## Codex 登入的限制
 

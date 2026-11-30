@@ -46,7 +46,7 @@ Codex 登入是主要路徑；已有的 Messages 相容 API 伺服器是替代�
 | 選項 | 格式與預設值 |
 |---|---|
 | `codexAccounts` | 以逗號分隔帳號名稱，預設空白。每個名稱 1–32 字元，首字元為 `[a-z0-9]`，其餘使用 `[a-z0-9-]`。由 `/model-mod:setup` 寫入，並拒絕含 `claude` 或 `anthropic` 的標籤。 |
-| `codexModels` | 以逗號分隔模型名稱，預設空白。每個名稱 1–64 字元，首字元為 `[A-Za-z0-9]`，其餘使用 `[A-Za-z0-9._-]`；含 `claude` 或 `anthropic` 的名稱不分大小寫均會拒絕。由 `/model-mod:setup` 寫入。Codex 新提供的模型必須先將 ID 加到此清單才能選用；可直接加入，或重新執行 `/model-mod:setup` 並選取完整的模型清單（setup 會取代整份清單）。 |
+| `codexModels` | 以逗號分隔模型名稱，預設空白。每個名稱 1–64 字元，首字元為 `[A-Za-z0-9]`，其餘使用 `[A-Za-z0-9._-]`；含 `claude` 或 `anthropic` 的名稱不分大小寫均會拒絕。由 `/model-mod:setup` 寫入。Codex 新提供的模型必須先將 ID 加到此清單才能選用；可直接加入，或重新執行 `/model-mod:setup` 並選取新模型。 |
 | `codexBin` | 執行檔名稱或絕對路徑；預設 `codex`。 |
 
 Codex effort 依模型宣告的等級夾值：`max` 取支援的最高等級；不支援的明設等級取不高於它的最高支援等級，若沒有較低等級則取最低。絕不送出 `minimal`。未明設時，需要調整會採用模型支援的預設值。
@@ -55,7 +55,7 @@ Codex effort 依模型宣告的等級夾值：`max` 取支援的最高等級；�
 
 原生搜尋與 openPage 在 OpenAI 端執行，不受 Claude 權限的網域規則（allowed／blocked domains）限制；model-mod 不做 `allowed_domains` 的安全宣稱。查詢文字會送往 OpenAI。
 
-路徑與命令不得包含 NUL 或換行；單純命令名稱只能包含英文字母、數字、`.`、`_`、`-`。帳號與模型組成 ID `<帳號>/<模型>`，顯示為 `<模型> @ <帳號> (Codex login)`。兩種上游並存時，API 模型標上 `(API)`。每個帳號都會搭配每個已設定的模型。API 模型 ID 相同時，Codex 優先。`/model-mod:setup` 會合併並去除重複帳號，但會以選定模型**覆寫整個**適用於所有帳號的 `codexModels` 設定；新增帳號時請重新選取完整所需模型清單。`fallbackModel` 與 `workerModel` 可指向有效的 Codex ID。使用 Codex 登入時，若只有一個已設定帳號擁有該模型，可直接使用模型 ID；若有多個帳號，請指定 `<account>/<model>`。
+路徑與命令不得包含 NUL 或換行；單純命令名稱只能包含英文字母、數字、`.`、`_`、`-`。帳號與模型組成 ID `<帳號>/<模型>`，顯示為 `<模型> @ <帳號> (Codex login)`。兩種上游並存時，API 模型標上 `(API)`。每個帳號都會搭配每個已設定的模型。API 模型 ID 相同時，Codex 優先。`/model-mod:setup` 會合併帳號並去除重複項目，將新選取的模型追加至共用的 `codexModels` 清單，保留原有項目。`fallbackModel` 與 `workerModel` 可指向有效的 Codex ID。使用 Codex 登入時，若只有一個已設定帳號擁有該模型，可直接使用模型 ID；若有多個帳號，請指定 `<account>/<model>`。
 
 ### 進階選項
 

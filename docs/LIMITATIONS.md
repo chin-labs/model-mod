@@ -28,7 +28,7 @@ Marketplace installs were tested from a local clone and from a Git server over t
 
 ## Unrecognized model warning
 
-At startup Claude Code may warn that a non-Claude model ID is not recognized and that its context is assumed to be 200k. This is client behavior that model-mod cannot suppress. After a model is selected, model-mod applies its own context window; Codex uses the effective catalog window or 128,000 tokens if unavailable.
+At startup Claude Code may warn that a non-Claude model ID is not recognized. This is client behavior that model-mod cannot suppress. After a model is selected, model-mod applies its own context window; Codex uses the effective catalog window or 128,000 tokens if unavailable.
 
 ## Codex login limitations
 

@@ -2483,7 +2483,7 @@ test('Codex login: status and setup preserve the separate upstream', { options: 
   const w = world(on, null, CODEX_MODEL, { stdout: '', code: 0 }, argv => {
     if (argv[1] === '--version') return { exitCode: 0, stdout: argv[0] === 'python3' ? 'Python 3.12.0' : 'codex-cli 0.166.0' }
     if (argv.includes('check')) return { exitCode: 0, stdout: JSON.stringify({ pythonVersion: '3.12.0', codexVersion: '0.166.0', versionStatus: 'untested', loggedIn: true, warnings: ['untested codex version'] }) }
-    if (argv.includes('models')) return { exitCode: 0, stdout: JSON.stringify({ models: [{ id: 'gpt-6.1-terra' }] }) }
+    if (argv.includes('models')) return { exitCode: 0, stdout: JSON.stringify({ models: [{ id: argv.some(arg => arg.endsWith('/second')) ? 'other-chat' : 'gpt-6.1-terra' }] }) }
     return { exitCode: 0, stdout: JSON.stringify({ primary: { remainingPercent: 80, resetsAt: 1800000000 }, secondary: { remainingPercent: 70, resetsAt: 1800003600 }, ordinaryUsageAllowed: true }) }
   })
   const status = await $.command.run({ command: 'model-mod:status', args: '', origin: { kind: 'composer' } } as never)
@@ -2510,6 +2510,12 @@ test('Codex login: status and setup preserve the separate upstream', { options: 
   w.answers = ['Codex login (recommended)', 'main', 'All (recommended)']
   expect((await $.command.run(SETUP)).text).toContain('previous settings restored')
   expect(w.saved).toEqual([{ key: 'model-mod.codexModels', value: 'gpt-6.1-terra' }, { key: 'model-mod.codexAccounts', value: '' }, { key: 'model-mod.codexModels', value: '' }])
+  w.saved = []
+  w.configSet = undefined
+  w.answers = ['Codex login (recommended)', 'second', 'All (recommended)']
+  const added = await $.command.run(SETUP)
+  expect(w.saved).toEqual([{ key: 'model-mod.codexModels', value: 'gpt-6.1-terra,other-chat' }, { key: 'model-mod.codexAccounts', value: 'main,second' }])
+  expect(added.text).toContain('Shared models: gpt-6.1-terra, other-chat.')
 })
 
 test('manage: removing a Codex account preserves the other account and refuses removed models', { options: { ...CODEX_OPTIONS, codexAccounts: 'main,other', fallbackModel: CODEX_MODEL, workerModel: CODEX_MODEL } }, async ($, on) => {
@@ -2759,14 +2765,20 @@ for (const active of [false, true]) {
   })
 }
 
-test('setup: a same-origin path change does not ask for stored-key confirmation', { options: OPTIONS }, async ($, on) => {
+test('setup: a same-origin path change needs no key confirmation and retires dropped models', { options: { ...OPTIONS, models: LOCAL } }, async ($, on) => {
   const w = world(on, null, LOCAL, { stdout: '', code: 0 })
-  w.models = [LOCAL]
+  reloads(w, $, 'alive')
+  w.configValues = { baseUrl: OPTIONS.baseUrl, models: LOCAL }
+  w.models = ['gpt-other']
   const target = OPTIONS.baseUrl + '/proxy'
   w.answers = ['Change', target, 'All (recommended)']
   expect((await $.command.run(SETUP)).text).toContain('1 local models selected')
   expect(w.fetched[0]!.url).toBe(target + '/v1/models')
   expect(w.questions.some(q => q.question.includes('stored by the client'))).toBe(false)
+  await Promise.all(w.starts)
+  expect((await drain($.turn.step(STEP(LOCAL)))).result.answer).toContain('not in the allowlist; use /model')
+  expect(w.reached).not.toContain('turn.step')
+  expect(w.store.retiredModels).toContain(LOCAL)
 })
 
 test('setup: reserved API model entry confirms the stored key and rewrites models', { options: { ...OPTIONS, models: 'claude-sonnet-5-5' } }, async ($, on) => {

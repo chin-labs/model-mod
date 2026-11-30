@@ -46,7 +46,7 @@ The mod activates with either a valid `apiKey` or a valid combination of `codexA
 | Option | Format and default |
 |---|---|
 | `codexAccounts` | Comma-separated account names; empty by default. Each is 1–32 characters, starts with `[a-z0-9]`, and otherwise uses `[a-z0-9-]`. `/model-mod:setup` writes this value and refuses labels containing `claude` or `anthropic`. |
-| `codexModels` | Comma-separated model names; empty by default. Each is 1–64 characters, starts with `[A-Za-z0-9]`, and otherwise uses `[A-Za-z0-9._-]`; names containing `claude` or `anthropic` are rejected, case-insensitively. `/model-mod:setup` writes this value. A model newly offered by Codex cannot be selected until its ID is in this list; add the ID here, or run `/model-mod:setup` again and reselect the full set (setup replaces the entire list). |
+| `codexModels` | Comma-separated model names; empty by default. Each is 1–64 characters, starts with `[A-Za-z0-9]`, and otherwise uses `[A-Za-z0-9._-]`; names containing `claude` or `anthropic` are rejected, case-insensitively. `/model-mod:setup` writes this value. A model newly offered by Codex cannot be selected until its ID is in this list; add the ID here, or run `/model-mod:setup` again and select the new model. |
 | `codexBin` | Executable name or absolute path; default `codex`. |
 
 Codex effort is clamped to levels declared by the model: `max` selects the highest supported level; an unsupported explicit level selects the highest supported level at or below it, or the lowest if none is lower. `minimal` is never sent. If no explicit level is given, the supported model default is used when needed.
@@ -55,7 +55,7 @@ Codex effort is clamped to levels declared by the model: `max` selects the highe
 
 Native search and openPage run at OpenAI and are not constrained by Claude permission domain rules (allowed or blocked domains); model-mod makes no `allowed_domains` security claim. Queries are sent to OpenAI.
 
-Paths and commands cannot contain NUL or newline; a command name may contain only letters, digits, `.`, `_` and `-`. An account and a model form ID `<account>/<model>`, displayed as `<model> @ <account> (Codex login)`. When both upstream types are configured, API models are labeled `(API)`. Every account is paired with every configured model. When an API model has the same ID, Codex takes precedence. `/model-mod:setup` merges and deduplicates accounts but **replaces the entire** `codexModels` setting with the selected models for all accounts; reselect the complete desired model set when adding an account. `fallbackModel` and `workerModel` may refer to a valid Codex ID. With Codex login, a bare model ID is accepted when exactly one configured account has that model; with several accounts, give `<account>/<model>`.
+Paths and commands cannot contain NUL or newline; a command name may contain only letters, digits, `.`, `_` and `-`. An account and a model form ID `<account>/<model>`, displayed as `<model> @ <account> (Codex login)`. When both upstream types are configured, API models are labeled `(API)`. Every account is paired with every configured model. When an API model has the same ID, Codex takes precedence. `/model-mod:setup` merges and deduplicates accounts and appends newly selected models to the shared `codexModels` list without dropping existing entries. `fallbackModel` and `workerModel` may refer to a valid Codex ID. With Codex login, a bare model ID is accepted when exactly one configured account has that model; with several accounts, give `<account>/<model>`.
 
 ### Advanced options
 

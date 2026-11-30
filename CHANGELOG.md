@@ -4,7 +4,15 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## Unreleased
 
+### Fixed
+- Adding a Codex account preserves existing model routes and reports changes to the shared list; setup refuses requests to dropped models instead of sending them through the subscription.
+- Setup prompts describe the free-text option without relying on its label in Claude Code.
+- Codex spend-limit errors (`apiKeySpendLimitExceeded`, `projectSpendLimitExceeded`, `organizationSpendLimitExceeded`) are reported as rate limits instead of server errors and no longer retried as transient 500s.
+- Codex `sandboxError` is reported as a request error and is not retried.
+- Codex model lists without `nextCursor` are accepted.
+
 ### Changed
+- Configuration documents that API requests require curl 7.76.0 or newer; the README and Limitations no longer quote a fixed context size from Claude Code's unrecognized-model warning.
 - Corrected the 0.2.11 and 0.2.12 entries in place: removed the version-only claim, clarified when invalid tool-call IDs produce the unreadable-response message, and marked delivery of built-in patch rejections to the model as unverified.
 
 ## 0.2.12 - 2026-11-29

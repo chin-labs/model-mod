@@ -182,7 +182,7 @@ async function configurePicker($: EngineInterface, c: { baseUrl: string; key?: s
     let baseUrl = c.baseUrl
     const choice = await pick($, `Keep the API endpoint ${baseUrl}?`, ['Keep (recommended)', 'Change'], { header: 'Endpoint' })
     if (choice !== 'Keep (recommended)') {
-      const input = await ask($, 'What is the API endpoint URL? Type it under Other.', ['Cancel', 'Keep current endpoint'])
+      const input = await ask($, 'Use the free-text option to enter the API endpoint URL.', ['Cancel', 'Keep current endpoint'])
       if (input === 'Cancel') throw new Cancelled()
       if (input !== 'Keep current endpoint') baseUrl = input
     }
@@ -207,7 +207,7 @@ async function configurePicker($: EngineInterface, c: { baseUrl: string; key?: s
       const fetched = await modelList($, baseUrl, c.key)
       if ('error' in fetched) {
         if (!fetched.unsupported) return `model-mod: model list failed (${fetched.error}); nothing changed.`
-        const input = await ask($, `The model list was not found (${fetched.error}). Check that baseUrl does not end in /v1 before entering model IDs by hand. Which comma-separated model IDs should be used? Type them under Other.`, ['Cancel', 'Try again'])
+        const input = await ask($, `The model list was not found (${fetched.error}). Check that baseUrl does not end in /v1 before entering model IDs by hand. Use the free-text option to enter comma-separated model IDs.`, ['Cancel', 'Try again'])
         if (input === 'Cancel') throw new Cancelled()
         if (input === 'Try again') {
           if (retries >= 3) return 'model-mod: model list retry limit reached; nothing changed.'
@@ -234,6 +234,9 @@ async function configurePicker($: EngineInterface, c: { baseUrl: string; key?: s
     if (Array.isArray(known)) addModels(cached, known.filter(id => typeof id === 'string' && !NOT_CHAT.test(id) && !selected.includes(id)))
     addModels(cached, selected)
     const retired = await retiredModels($)
+    const apiModels = c.models.filter(id => !c.codex?.has(id))
+    const nextRetired = [...new Set([...retired, ...apiModels])].filter(id => !selected.includes(id))
+    if (nextRetired.length > MODEL_CACHE_CAP) return 'model-mod: model ownership cache is full; nothing changed.'
     await ensureOpen($)
     const updates = [{ row: urlRow, value: baseUrl }, { row: modelsRow, value: all ? '' : selected.join(',') }]
     const failure = { denied: 'model-mod: setup failed; previous settings restored.', failed: 'model-mod: setup failed; previous settings restored.',
@@ -241,16 +244,18 @@ async function configurePicker($: EngineInterface, c: { baseUrl: string; key?: s
     const stores = { models: Array.isArray(known) ? known : [], retiredModels: retired }
     try {
       await $.store.set('models', cached.models.filter(id => !c.codex?.has(id)).slice(-MODEL_CACHE_CAP))
-      await $.store.set('retiredModels', retired.filter(id => !selected.includes(id)))
+      await $.store.set('retiredModels', nextRetired)
     } catch {
       try { await $.store.set('models', stores.models); await $.store.set('retiredModels', stores.retiredModels) } catch { return failure.rollbackFailed }
       return failure.failed
     }
-    const text = [`model-mod: ${selected.length} local models selected. /model-mod:model offers these models.`, ...notes].join('\n')
+    const list = apiModels.length !== selected.length || apiModels.some((id, i) => id !== selected[i]) ? ` Models: ${selected.join(', ')}.` : ''
+    const text = [`model-mod: ${selected.length} local models selected.${list} /model-mod:model offers these models.`, ...notes].join('\n')
     // The writes reload this plugin; see commit.ts for what a setup with an open pane does about that.
     const detached = setupFlow?.detached === true
     const done = await commitSettings($, { steps: updates.map(entry => settingStep(entry.row, entry.value, failure)), undo: { store: stores }, ok: text }, detached)
     if (done.ok) {
+      c.models = c.models.filter(id => c.codex?.has(id) || selected.includes(id))
       if (!c.explicitModels) addModels(c, selected)
       // A flow with an open pane puts the returned text into the transcript itself when it ends; logging it here too would print it twice.
       if (!detached) $.ui.log(text)
@@ -359,7 +364,7 @@ function addModels(c: Pick<Config, 'models'>, ids: readonly unknown[], validateI
 async function retiredModels($: EngineInterface): Promise<string[]> {
   try {
     const stored = await $.store.get('retiredModels')
-    return Array.isArray(stored) ? stored.filter((id): id is string => typeof id === 'string' && MODEL_ID.test(id)) : []
+    return Array.isArray(stored) ? stored.filter((id): id is string => typeof id === 'string' && id.length > 0) : []
   } catch { return [] }
 }
 
@@ -585,7 +590,7 @@ async function loadNow($: EngineInterface) {
     const usable = (name: string): string | undefined => {
       const id = fromOptions && typeof candidate[name] === 'string' ? candidate[name] : ''
       if (id === '') return undefined
-      if (!built.explicitModels && (built.key !== undefined || built.headerFile !== undefined)) addModels(built, [id])
+      if (!retired.includes(id) && !built.explicitModels && (built.key !== undefined || built.headerFile !== undefined)) addModels(built, [id])
       if (MODEL_ID.test(id) && built.models.includes(id)) return id
       if (MODEL_ID.test(id) && !id.includes('/') && built.codex?.size) {
         const matches = codexMatches(built, id)
@@ -1404,7 +1409,7 @@ async function setupCodex($: EngineInterface, c?: Config): Promise<string> {
     const v = /^codex-cli (\d+)\.(\d+)\.(\d+)(?:-([A-Za-z0-9.-]+))?(?:\+[A-Za-z0-9.-]+)?$/.exec(cv.stdout.trim())
     if (cv.exitCode !== 0 || !v) return 'model-mod: Codex login: codex unavailable; install Codex or configure codexBin.'
     if (Number(v[1]) === 0 && (Number(v[2]) < 165 || (Number(v[2]) === 165 && Number(v[3]) === 0 && v[4]))) return 'model-mod: Codex login: codex too old; upgrade to 0.165.0 or newer'
-    const account = await ask($, 'Choose a local label for this login (any valid name works; default main), or enter one under Other.', ['main', 'Cancel'])
+    const account = await ask($, 'Choose main or use the free-text option to enter a local login label.', ['main', 'Cancel'])
     if (account === 'Cancel') throw new Cancelled()
     if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(account) || /claude|anthropic/i.test(account)) return 'model-mod: Codex login: invalid label; use lowercase letters, digits and hyphens (up to 32), not containing claude or anthropic; nothing changed.'
     const home = await $.env.get('HOME'), appdata = await $.env.get('APPDATA')
@@ -1446,17 +1451,26 @@ async function setupCodex($: EngineInterface, c?: Config): Promise<string> {
     const accountsRow = row('codexAccounts'), modelsRow = row('codexModels')
     if (!accountsRow || accountsRow.isLocked || !modelsRow || modelsRow.isLocked) return 'model-mod: Codex login: writable config unavailable; nothing changed.'
     const accounts = [...new Set([...(typeof pluginOptions.codexAccounts === 'string' ? pluginOptions.codexAccounts.split(',').map(s => s.trim()).filter(Boolean) : []), account])]
+    const existingModels = typeof pluginOptions.codexModels === 'string' ? pluginOptions.codexModels.split(',').map(s => s.trim()).filter(Boolean) : []
+    const models = [...new Set([...existingModels, ...selected])]
+    const list = models.join(',') !== existingModels.join(',') ? ` Shared models: ${models.join(', ')}.` : ''
+    const ok = `model-mod: Codex login (${account}): ${models.length} models configured; dir=${accountHome}.${list} Use /model-mod:model to choose one. Parent thread reuse defaults to on; turn it off for ephemeral threads only with codexThreadReuse ${IN_SETTINGS_FILE}.`
+    if (c?.source === 'file') {
+      const retained = new Set(accounts.flatMap(label => models.map(model => `${label}/${model}`)))
+      const removed = c.models.filter(id => !retained.has(id))
+      if (removed.length) return (await removeSettings($, { codexModels: models.join(','), codexAccounts: accounts.join(',') }, removed, ok)).text
+    }
     // The writes reload this plugin; see commit.ts for what a setup with an open pane does about that.
     const done = await commitSettings($, {
       steps: [
-        settingStep(modelsRow, selected.join(','), { denied: 'model-mod: Codex login: model configuration refused; nothing changed.',
+        settingStep(modelsRow, models.join(','), { denied: 'model-mod: Codex login: model configuration refused; nothing changed.',
           failed: 'model-mod: Codex login: model configuration failed; previous setting restored.',
           rollbackFailed: 'model-mod: Codex login: model configuration failed and rollback failed; restore the previous setting in /plugin.' }),
         settingStep(accountsRow, accounts.join(','), { denied: 'model-mod: Codex login: account configuration refused; previous settings restored.',
           failed: 'model-mod: Codex login: account configuration refused; previous settings restored.',
           rollbackFailed: 'model-mod: Codex login: account configuration failed and rollback failed; restore the previous settings in /plugin.' }),
       ],
-      ok: `model-mod: Codex login (${account}): ${selected.length} models configured; dir=${accountHome}. Use /model-mod:model to choose one. Parent thread reuse defaults to on; turn it off for ephemeral threads only with codexThreadReuse ${IN_SETTINGS_FILE}.`,
+      ok,
     }, setupFlow?.detached === true)
     return done.text
   } catch (err) {
@@ -1859,7 +1873,7 @@ async function admin($: EngineInterface, e: { origin: { kind: string }; presenta
       if (typeof pluginOptions.baseUrl === 'string') {
         try { baseUrl = endpoint(pluginOptions.baseUrl) } catch { /* Offer the default as an editable starting point. */ }
       }
-      return { text: await configurePicker($, { baseUrl, key: validApiKey(key) ? key : undefined, models: [], codex: c?.codex }) }
+      return { text: await configurePicker($, { baseUrl, key: validApiKey(key) ? key : undefined, models: c?.models ?? [], codex: c?.codex }) }
     } catch { return { text: 'model-mod: setup cancelled, nothing changed' } }
   }
   if (arg === 'doctor') return { text: await doctorReport($, c, e.presentation?.columns) }
