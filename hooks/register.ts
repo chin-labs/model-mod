@@ -176,6 +176,10 @@ async function confirmStoredKey($: EngineInterface, baseUrl: string): Promise<bo
 const settingStep = (row: { key: string; value?: unknown }, value: string, texts: { denied: string; failed: string; rollbackFailed: string }) =>
   ({ key: row.key, value, previous: typeof row.value === 'string' ? row.value : '', ...texts })
 
+function setupModelSummary(ids: string[]): string {
+  return ids.slice(0, 10).join(', ') + (ids.length > 10 ? `, and ${ids.length - 10} more` : '')
+}
+
 async function configurePicker($: EngineInterface, c: { baseUrl: string; key?: string; models: string[]; explicitModels?: boolean; codex?: Map<string, CodexAccount> }, activeOrigin?: string): Promise<string> {
   if (!c.key) return 'model-mod: apiKey is not configured. Open /plugin → model-mod configure, set the upstream API key there, then run /model-mod:setup.'
   try {
@@ -249,14 +253,14 @@ async function configurePicker($: EngineInterface, c: { baseUrl: string; key?: s
       try { await $.store.set('models', stores.models); await $.store.set('retiredModels', stores.retiredModels) } catch { return failure.rollbackFailed }
       return failure.failed
     }
-    const list = apiModels.length !== selected.length || apiModels.some((id, i) => id !== selected[i]) ? ` Models: ${selected.join(', ')}.` : ''
+    const list = apiModels.length !== selected.length || apiModels.some((id, i) => id !== selected[i]) ? ` Models: ${setupModelSummary(selected)}.` : ''
     const text = [`model-mod: ${selected.length} local models selected.${list} /model-mod:model offers these models.`, ...notes].join('\n')
     // The writes reload this plugin; see commit.ts for what a setup with an open pane does about that.
     const detached = setupFlow?.detached === true
     const done = await commitSettings($, { steps: updates.map(entry => settingStep(entry.row, entry.value, failure)), undo: { store: stores }, ok: text }, detached)
     if (done.ok) {
-      c.models = c.models.filter(id => c.codex?.has(id) || selected.includes(id))
-      if (!c.explicitModels) addModels(c, selected)
+      pluginOptions = { ...pluginOptions, baseUrl, models: updates[1]!.value }
+      config = undefined; loaded = false; loading = undefined
       // A flow with an open pane puts the returned text into the transcript itself when it ends; logging it here too would print it twice.
       if (!detached) $.ui.log(text)
     }
@@ -1453,7 +1457,7 @@ async function setupCodex($: EngineInterface, c?: Config): Promise<string> {
     const accounts = [...new Set([...(typeof pluginOptions.codexAccounts === 'string' ? pluginOptions.codexAccounts.split(',').map(s => s.trim()).filter(Boolean) : []), account])]
     const existingModels = typeof pluginOptions.codexModels === 'string' ? pluginOptions.codexModels.split(',').map(s => s.trim()).filter(Boolean) : []
     const models = [...new Set([...existingModels, ...selected])]
-    const list = models.join(',') !== existingModels.join(',') ? ` Shared models: ${models.join(', ')}.` : ''
+    const list = models.join(',') !== existingModels.join(',') ? ` Shared models: ${setupModelSummary(models)}.` : ''
     const ok = `model-mod: Codex login (${account}): ${models.length} models configured; dir=${accountHome}.${list} Use /model-mod:model to choose one. Parent thread reuse defaults to on; turn it off for ephemeral threads only with codexThreadReuse ${IN_SETTINGS_FILE}.`
     if (c?.source === 'file') {
       const retained = new Set(accounts.flatMap(label => models.map(model => `${label}/${model}`)))

@@ -2766,8 +2766,8 @@ for (const active of [false, true]) {
 }
 
 test('setup: a same-origin path change needs no key confirmation and retires dropped models', { options: { ...OPTIONS, models: LOCAL } }, async ($, on) => {
-  const w = world(on, null, LOCAL, { stdout: '', code: 0 })
-  reloads(w, $, 'alive')
+  const w = world(on, null, LOCAL, { stdout: SSE_OK, code: 0 })
+  reloads(w, $, 'none')
   w.configValues = { baseUrl: OPTIONS.baseUrl, models: LOCAL }
   w.models = ['gpt-other']
   const target = OPTIONS.baseUrl + '/proxy'
@@ -2775,10 +2775,25 @@ test('setup: a same-origin path change needs no key confirmation and retires dro
   expect((await $.command.run(SETUP)).text).toContain('1 local models selected')
   expect(w.fetched[0]!.url).toBe(target + '/v1/models')
   expect(w.questions.some(q => q.question.includes('stored by the client'))).toBe(false)
-  await Promise.all(w.starts)
+  await $.session.start({ cwd: '/work' } as never)
+  expect((await drain($.turn.step(STEP('gpt-other')))).result.answer).toBe('local answer')
+  expect(w.spawned.at(-1)!.argv).toContain(target + '/v1/messages')
   expect((await drain($.turn.step(STEP(LOCAL)))).result.answer).toContain('not in the allowlist; use /model')
   expect(w.reached).not.toContain('turn.step')
   expect(w.store.retiredModels).toContain(LOCAL)
+})
+
+test('setup: a reselected retired API model is usable without a settings reload', { options: OPTIONS }, async ($, on) => {
+  const w = world(on, null, LOCAL, { stdout: SSE_OK, code: 0 })
+  reloads(w, $, 'alive')
+  w.configValues = { baseUrl: OPTIONS.baseUrl, models: '' }
+  w.store.retiredModels = [LOCAL]
+  w.models = [LOCAL]
+  expect((await drain($.turn.step(STEP(LOCAL)))).result.answer).toContain('not in the allowlist')
+  expect((await $.command.run(SETUP)).text).toContain('1 local models selected')
+  expect(w.starts).toHaveLength(0)
+  expect((await drain($.turn.step(STEP(LOCAL)))).result.answer).toBe('local answer')
+  expect(w.reached).not.toContain('turn.step')
 })
 
 test('setup: reserved API model entry confirms the stored key and rewrites models', { options: { ...OPTIONS, models: 'claude-sonnet-5-5' } }, async ($, on) => {
