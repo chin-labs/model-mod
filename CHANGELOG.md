@@ -2,7 +2,7 @@
 
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Every release that changes plugin code or manifest files raises the `version` in `.claude-plugin/plugin.json`; installed clients only pick up a release whose version differs from the one they have.
 
-## Unreleased
+## 0.2.13 - 2026-11-30
 
 ### Fixed
 - Adding a Codex account preserves existing model routes and reports changes to the shared list; setup refuses requests to dropped models instead of sending them through the subscription.
@@ -21,9 +21,11 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - Codex login: models run commands with the provided Bash tool again. In 0.2.11 the helper told models that built-in shell tools were unavailable, and some models then stopped running commands at all. That instruction is removed; the instructions are the same as in 0.2.10.
 
 ### Verified against a real Codex login
-Not run for this release. The helper's instructions are identical to 0.2.10's.
+Not run for this release. The helper's instructions and tool descriptions are unchanged since 0.2.12.
 
 ### Not verified
+- Adding a second Codex account and the setup changes were checked by the plugin tests only, not in a Claude Code session or with a real Codex login.
+- The new Codex error kinds (spend limits, `sandboxError`) and a model list without `nextCursor` were checked against the Codex CLI 0.172.0 app-server schema and the helper tests, not against a real account reaching those limits.
 - Whether models that call Codex's built-in patch tool receive the rejection and recover on their own. If app-server reports a `fileChange` item to the bridge, the bridge ends the turn with an error.
 
 ## 0.2.11 - 2026-11-29
