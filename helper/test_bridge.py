@@ -580,6 +580,10 @@ class Contract(unittest.TestCase):
         self.assertEqual(classify({'message': 'not a rate limit; 429 in user input'}), (500, 'api_error'))
         self.assertEqual(classify({'codexErrorInfo': 'rateLimitExceeded'}), (429, 'rate_limit_error'))
         self.assertEqual(classify({'codexErrorInfo': 'usageLimitExceeded'}), (429, 'rate_limit_error'))
+        for kind in ('apiKeySpendLimitExceeded', 'projectSpendLimitExceeded', 'organizationSpendLimitExceeded'):
+            with self.subTest(kind=kind):
+                self.assertEqual(classify({'codexErrorInfo': kind}), (429, 'rate_limit_error'))
+        self.assertEqual(classify({'codexErrorInfo': 'sandboxError'}), (400, 'invalid_request_error'))
         self.assertEqual(classify({'codexErrorInfo': 'contextWindowExceeded'}), (400, 'invalid_request_error'))
         self.assertEqual(classify({'codexErrorInfo': 'bioPolicy'}), (400, 'invalid_request_error'))
         self.assertEqual(classify({'codexErrorInfo': 'tooManyDenials'}), (400, 'invalid_request_error'))

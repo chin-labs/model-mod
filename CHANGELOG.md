@@ -2,6 +2,11 @@
 
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Every release that changes plugin code or manifest files raises the `version` in `.claude-plugin/plugin.json`; installed clients only pick up a release whose version differs from the one they have.
 
+## Unreleased
+
+### Changed
+- Corrected the 0.2.11 and 0.2.12 entries in place: removed the version-only claim, clarified when invalid tool-call IDs produce the unreadable-response message, and marked delivery of built-in patch rejections to the model as unverified.
+
 ## 0.2.12 - 2026-11-29
 
 ### Fixed
@@ -11,14 +16,14 @@ All notable changes to this project are listed here. The format follows [Keep a 
 Not run for this release. The helper's instructions are identical to 0.2.10's.
 
 ### Not verified
-- Whether models that call Codex's built-in patch tool recover on their own; as in 0.2.10, the turn reports the rejected patch to the model.
+- Whether models that call Codex's built-in patch tool receive the rejection and recover on their own. If app-server reports a `fileChange` item to the bridge, the bridge ends the turn with an error.
 
 ## 0.2.11 - 2026-11-29
 
 ### Fixed
 - `web_fetch` now checks permission rules on every redirect URL, not just the first URL. A redirect to a different host needs the same approval as a direct fetch.
 - When you change the active API's origin (scheme, host or port), readd a removed API, or repair a refused `baseUrl`, setup asks once before sending the stored key to the endpoint you choose. Readding no longer asks for approval to use the default loopback endpoint before you can enter your own.
-- An API stream with a duplicate, empty or missing tool-call ID in one response now fails the turn with `upstream sent an unreadable response` instead of mismatching tool results.
+- An API stream with a duplicate, empty or missing tool-call ID in one response now fails the turn instead of mismatching tool results. It reports `upstream sent an unreadable response` only if the HTTP status is below 400.
 - A complete API stream can succeed even if curl exits nonzero afterward. HTTP 400 or higher, curl exit 22, stream errors and cancellation still fail the turn. Server-sent event (SSE) data that decodes to something other than an object is ignored unless it is an error event, which still reports an error.
 - The model picker no longer offers a model ID that matches the API key echoed by the upstream. API models no longer list `generate_image` when image generation is off, and `imageModel` values such as `None` and `NONE` now mean no image model.
 - The upstream domain block now matches only `anthropic.com`, `claude.ai` and their subdomains. A host that merely ends in those letters (for example, `my-anthropic.com`) is no longer blocked by that rule.
@@ -32,7 +37,7 @@ Not run for this release. The helper's instructions are identical to 0.2.10's.
 - Internal: removed redundant and permutation tests and unused fake-Codex branches, pinned the helper check's JSON fields with a test, shared the upstream URL validator and Codex failure messages, handled failures from optional toasts, and removed the unused `promptsDir` runtime value. No behavior change is intended for these internal edits.
 
 ### Verified against a real Codex login
-Not run for this release. The release commit changes only the version and this file.
+Not run for this release.
 
 ### Not verified
 - Codex CLI 0.172.0 through a full Claude Code session and on Windows.

@@ -469,9 +469,9 @@ def execute(request, own_group=True, on_spawn=None):
         cursor, seen, models = None, set(), set()
         while True:
             page = app.request('model/list', {'cursor': cursor, 'includeHidden': False})
-            if not isinstance(page.get('data'), list) or 'nextCursor' not in page: raise Failure('Invalid Codex model list.')
+            if not isinstance(page.get('data'), list): raise Failure('Invalid Codex model list.')
             models.update(x.get('id') for x in page['data'] if isinstance(x, dict) and not x.get('hidden'))
-            cursor = page['nextCursor']
+            cursor = page.get('nextCursor')
             if cursor is None: break
             if not isinstance(cursor, str) or cursor in seen: raise Failure('Invalid Codex model list.')
             seen.add(cursor)

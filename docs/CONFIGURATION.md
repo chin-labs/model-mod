@@ -25,7 +25,7 @@ If nothing listens on the default address, another local process could bind that
 
 ## System tools
 
-`curl` and `bash` are required, and retry waits need `sleep`. Web fetch also needs `uname` and a system resolver (`getent` on Linux, `dscacheutil` on macOS); API image generation also needs `sed`, `grep`, `tr`, `mktemp`, `ln`, `base64` and `wc`. Codex image generation uses Python and the official Codex CLI, and the review gate needs `git`.
+`curl` (7.76.0 or newer for API requests) and `bash` are required, and retry waits need `sleep`. Web fetch also needs `uname` and a system resolver (`getent` on Linux, `dscacheutil` on macOS); API image generation also needs `sed`, `grep`, `tr`, `mktemp`, `ln`, `base64` and `wc`. Codex image generation uses Python and the official Codex CLI, and the review gate needs `git`.
 
 ## Plugin options
 

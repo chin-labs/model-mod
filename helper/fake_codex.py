@@ -264,7 +264,7 @@ for line in sys.stdin:
         send({'id': ident, 'result': {}})
         event('thread/tokenUsage/updated', {'tokenUsage': {'total': {k: child_usage[k] + (parent_usage[k] if forked else 0) for k in child_usage}, 'last': {'inputTokens': 20, 'cachedInputTokens': 10, 'outputTokens': 2}}})
         event('turn/completed', {'turn': {'id': 'turn1', 'status': 'interrupted'}})
-    elif method == 'model/list': send({'id': ident, 'result': {'data': config.get('models', [{'id': 'chat', 'displayName': 'Chat'}, {'id': 'image', 'displayName': 'Image'}]), 'nextCursor': None}})
+    elif method == 'model/list': send({'id': ident, 'result': {'data': config.get('models', [{'id': 'chat', 'displayName': 'Chat'}, {'id': 'image', 'displayName': 'Image'}])}})
     elif method == 'account/rateLimits/read': send({'id': ident, 'result': config.get('rate_limits', {'rateLimits': {'primary': {'usedPercent': 30}}, 'ordinaryUsageAllowed': True})})
     elif method == 'account/read': send({'id': ident, 'result': {'account': config.get('account', {'type': 'chatgpt', 'planType': 'plus', 'email': 'private@example.test'})}})
 
